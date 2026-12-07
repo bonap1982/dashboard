@@ -1,0 +1,244 @@
+/* =====================================================================
+   style.css — 대시보드 디자인
+   색상은 맨 위 변수(--bg, --card 등)만 바꾸면 전체에 적용됩니다.
+   ===================================================================== */
+
+/* ── 라이트 모드 색상 ── */
+:root {
+  --bg: #f4f5f7;
+  --card: #ffffff;
+  --text: #1d1f24;
+  --muted: #8a8f98;
+  --line: #e7e9ed;
+  --accent: #3b6cf6;
+  --accent-soft: #eaf0ff;
+  --up: #e5383b;      /* 상승 = 빨강 (한국식) */
+  --down: #2f6fe4;    /* 하락 = 파랑 (한국식) */
+  --star: #f5b301;
+  --shadow: 0 2px 10px rgba(20, 30, 60, 0.06), 0 1px 2px rgba(20, 30, 60, 0.04);
+  --radius: 18px;
+}
+
+/* ── 다크 모드 색상 ── */
+[data-theme="dark"] {
+  --bg: #121417;
+  --card: #1c1f24;
+  --text: #e9ebef;
+  --muted: #8b919b;
+  --line: #2b2f36;
+  --accent: #7c9dff;
+  --accent-soft: #263150;
+  --up: #ff6b6b;
+  --down: #6aa0ff;
+  --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+}
+
+/* ── 기본 ── */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font-family: "Pretendard", -apple-system, "Malgun Gothic", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+  transition: background 0.25s, color 0.25s;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.hidden { display: none !important; }
+.muted { color: var(--muted); }
+.small { font-size: 0.82rem; }
+
+/* ── 상단 바 ── */
+.topbar {
+  display: flex; justify-content: space-between; align-items: center;
+  max-width: 1280px; margin: 0 auto; padding: 20px 20px 4px;
+}
+.logo { font-size: 1.15rem; font-weight: 700; margin: 0; letter-spacing: -0.02em; }
+.topbar-actions { display: flex; gap: 8px; }
+
+.icon-btn {
+  border: 1px solid var(--line); background: var(--card);
+  width: 38px; height: 38px; border-radius: 12px;
+  display: inline-flex; align-items: center; justify-content: center;
+  box-shadow: var(--shadow); transition: transform 0.15s;
+}
+.icon-btn:hover { transform: translateY(-1px); }
+.icon-btn.small { width: 30px; height: 30px; border-radius: 9px; box-shadow: none; font-size: 0.95rem; }
+.icon-btn.spinning { animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.btn {
+  border: none; background: var(--accent); color: #fff;
+  border-radius: 10px; padding: 8px 14px; font-weight: 600; white-space: nowrap;
+}
+.text-btn { border: none; background: none; color: var(--accent); padding: 6px 0; }
+
+/* ── 카드 그리드 (화면 폭에 따라 1~3열 자동) ── */
+.grid {
+  max-width: 1280px; margin: 0 auto; padding: 16px 20px 24px;
+  display: grid; gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+  align-items: start;
+}
+.card {
+  background: var(--card); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 20px 22px;
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+.card.wide { grid-column: 1 / -1; }   /* 영어 카드는 한 줄 전체 */
+.card h2 { font-size: 1rem; font-weight: 700; margin: 0; }
+.card-head {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 10px; margin-bottom: 14px; flex-wrap: wrap;
+}
+.badge {
+  background: var(--accent-soft); color: var(--accent);
+  font-size: 0.8rem; font-weight: 600; padding: 3px 10px; border-radius: 999px;
+}
+
+/* ── ① 시계 ── */
+.greeting { margin: 0 0 6px; font-size: 1.05rem; font-weight: 600; }
+.clock-time {
+  font-size: 3.2rem; font-weight: 800; letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums; line-height: 1.1;
+}
+.clock-date { margin: 8px 0 0; color: var(--muted); font-size: 1rem; }
+
+/* ── ② 날씨 ── */
+.weather-now { display: flex; align-items: center; gap: 14px; }
+.weather-icon { font-size: 3rem; line-height: 1; }
+.weather-temp { font-size: 2.4rem; font-weight: 800; letter-spacing: -0.03em; }
+.weather-desc { color: var(--muted); font-size: 0.9rem; }
+.weather-meta {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 12px;
+  margin: 14px 0; font-size: 0.88rem;
+}
+.weather-meta b { font-weight: 600; }
+.forecast { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.forecast-day {
+  background: var(--bg); border-radius: 12px; padding: 8px; text-align: center; font-size: 0.85rem;
+}
+.forecast-day .icon { font-size: 1.5rem; }
+.forecast-day .hi { color: var(--up); font-weight: 600; }
+.forecast-day .lo { color: var(--down); font-weight: 600; }
+
+/* ── ③ 증시 ── */
+.market-group-title { font-size: 0.78rem; color: var(--muted); margin: 10px 0 4px; font-weight: 600; }
+.market-group-title:first-child { margin-top: 0; }
+.market-row {
+  display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: baseline;
+  padding: 7px 0; border-bottom: 1px dashed var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.market-row:last-child { border-bottom: none; }
+.market-name { font-weight: 600; font-size: 0.92rem; }
+.market-price { font-weight: 700; text-align: right; }
+.market-change { font-size: 0.82rem; text-align: right; min-width: 118px; }
+.up { color: var(--up); }
+.down { color: var(--down); }
+.flat { color: var(--muted); }
+.market-row.stale .market-price { opacity: 0.55; }
+.status-line { margin: 10px 0 0; }
+.status-line.error { color: var(--up); }
+
+/* ── ④ 할 일 ── */
+.progress { height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; margin-bottom: 14px; }
+.progress-bar { height: 100%; width: 0; background: var(--accent); transition: width 0.3s; }
+.todo-form { display: flex; gap: 6px; margin-bottom: 10px; }
+.todo-form input, .todo-form select {
+  border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 8px 10px;
+}
+.todo-form input { flex: 1; min-width: 0; }
+.chips { display: flex; gap: 6px; margin-bottom: 8px; }
+.chip {
+  border: 1px solid var(--line); background: transparent; border-radius: 999px;
+  padding: 3px 12px; font-size: 0.82rem; color: var(--muted);
+}
+.chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.todo-list { list-style: none; padding: 0; margin: 0; max-height: 320px; overflow-y: auto; }
+.todo-item {
+  display: flex; align-items: center; gap: 8px; padding: 8px 2px; border-bottom: 1px solid var(--line);
+}
+.todo-item:last-child { border-bottom: none; }
+.todo-item input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); flex-shrink: 0; }
+.todo-text { flex: 1; word-break: break-all; }
+.todo-item.done .todo-text { text-decoration: line-through; color: var(--muted); }
+.tag { font-size: 0.72rem; padding: 1px 8px; border-radius: 99px; background: var(--bg); color: var(--muted); flex-shrink: 0; }
+.tag.업무 { background: var(--accent-soft); color: var(--accent); }
+.star-btn, .del-btn { border: none; background: none; font-size: 1.05rem; padding: 2px 4px; color: var(--muted); }
+.star-btn.on { color: var(--star); }
+.del-btn:hover { color: var(--up); }
+.empty { color: var(--muted); text-align: center; padding: 16px 0; font-size: 0.9rem; }
+
+/* ── ⑤ 영어 ── */
+.eng-stats { display: flex; gap: 6px; flex-wrap: wrap; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.tab {
+  border: none; background: none; padding: 8px 12px; color: var(--muted); font-weight: 600;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.count { font-size: 0.75rem; }
+.word-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); }
+.word-card {
+  background: var(--bg); border-radius: 14px; padding: 14px 16px; position: relative;
+  border: 1px solid transparent; transition: border-color 0.2s;
+}
+.word-card.learned { border-color: var(--accent); }
+.word-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.word { font-size: 1.2rem; font-weight: 800; letter-spacing: -0.01em; }
+.ipa { color: var(--muted); font-size: 0.85rem; }
+.level { font-size: 0.7rem; padding: 1px 7px; border-radius: 99px; margin-left: auto; font-weight: 600; }
+.level.초급 { background: #e4f7ec; color: #1f9d55; }
+.level.중급 { background: #fff4dc; color: #c98a00; }
+.level.고급 { background: #ffe5e5; color: #d63b3b; }
+[data-theme="dark"] .level { background: var(--card); }
+.meaning { font-weight: 600; margin: 6px 0; }
+.example { font-size: 0.87rem; margin: 0; }
+.example-ko { font-size: 0.82rem; color: var(--muted); margin: 2px 0 10px; }
+.word-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.mini-btn {
+  border: 1px solid var(--line); background: var(--card); border-radius: 8px;
+  padding: 4px 9px; font-size: 0.8rem;
+}
+.mini-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+.phrase-list { display: grid; gap: 12px; }
+.phrase-card { background: var(--bg); border-radius: 14px; padding: 14px 16px; }
+.phrase-situation { font-size: 0.75rem; font-weight: 700; color: var(--accent); }
+.phrase-en { font-size: 1.05rem; font-weight: 600; margin: 4px 0 2px; }
+.phrase-ko { color: var(--muted); font-size: 0.9rem; margin: 0 0 10px; }
+
+.review-item {
+  display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line);
+}
+.review-item .word { font-size: 1rem; }
+.review-item .meaning { margin: 0; flex: 1; font-weight: 400; color: var(--muted); }
+
+/* ── 설정 창 ── */
+.settings-panel {
+  position: fixed; top: 70px; right: 20px; z-index: 50; width: 270px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18); padding: 16px;
+}
+.settings-head { display: flex; justify-content: space-between; align-items: center; }
+.settings-list { list-style: none; padding: 0; margin: 8px 0; }
+.settings-list li { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.settings-list label { flex: 1; display: flex; gap: 8px; align-items: center; }
+
+.footer { text-align: center; padding: 0 20px 24px; }
+
+/* ── 모바일 화면 조정 ── */
+@media (max-width: 600px) {
+  .grid { grid-template-columns: 1fr; padding: 12px; gap: 12px; }
+  .topbar { padding: 14px 12px 0; }
+  .card { padding: 16px; }
+  .clock-time { font-size: 2.6rem; }
+  .market-change { min-width: 0; }
+  .market-row { grid-template-columns: 1fr auto; }            /* 좁은 화면: 등락은 아래 줄 */
+  .market-change { grid-column: 1 / -1; }
+  .forecast { gap: 6px; }
+  .settings-panel { right: 12px; left: 12px; width: auto; }
+}

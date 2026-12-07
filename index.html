@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>나의 대시보드</title>
+  <!-- Pretendard 폰트 (CDN) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <link rel="stylesheet" href="style.css" />
+  <!-- 화면이 깜빡이지 않도록, 저장된 테마를 가장 먼저 적용 -->
+  <script>
+    const savedTheme = localStorage.getItem("dash.theme");
+    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.dataset.theme = savedTheme || (prefersDark ? "dark" : "light");
+  </script>
+</head>
+<body>
+  <!-- ── 상단 바: 제목 + 설정·테마 버튼 ── -->
+  <header class="topbar">
+    <h1 class="logo">My Dashboard</h1>
+    <div class="topbar-actions">
+      <button id="settingsBtn" class="icon-btn" title="위젯 설정">⚙️</button>
+      <button id="themeBtn" class="icon-btn" title="다크/라이트 모드 전환">🌙</button>
+    </div>
+  </header>
+
+  <!-- ── 위젯 설정 창 (순서 변경·숨기기) ── -->
+  <div id="settingsPanel" class="settings-panel hidden">
+    <div class="settings-head">
+      <strong>위젯 설정</strong>
+      <button id="settingsClose" class="icon-btn small" title="닫기">✕</button>
+    </div>
+    <p class="muted small">체크를 끄면 숨겨지고, ▲▼로 순서를 바꿉니다.</p>
+    <ul id="settingsList" class="settings-list"></ul>
+    <button id="settingsReset" class="text-btn">기본값으로 되돌리기</button>
+  </div>
+
+  <main id="grid" class="grid">
+
+    <!-- ① 날짜·시간 -->
+    <section class="card" data-widget="clock">
+      <p id="greeting" class="greeting">안녕하세요</p>
+      <div id="clockTime" class="clock-time">--:--:--</div>
+      <p id="clockDate" class="clock-date">----년 --월 --일</p>
+    </section>
+
+    <!-- ② 날씨 -->
+    <section class="card" data-widget="weather">
+      <div class="card-head">
+        <h2>날씨 · <span id="weatherCity"></span></h2>
+        <button id="weatherRefresh" class="icon-btn small" title="새로고침">↻</button>
+      </div>
+      <div id="weatherBody" class="weather-body">
+        <p class="muted">날씨를 불러오는 중…</p>
+      </div>
+    </section>
+
+    <!-- ③ 증시 -->
+    <section class="card" data-widget="market">
+      <div class="card-head">
+        <h2>주요 증시</h2>
+        <button id="marketRefresh" class="icon-btn small" title="새로고침">↻</button>
+      </div>
+      <div id="marketBody" class="market-body"></div>
+      <p id="marketStatus" class="muted small status-line"></p>
+    </section>
+
+    <!-- ④ 할 일 -->
+    <section class="card" data-widget="todo">
+      <div class="card-head">
+        <h2>할 일</h2>
+        <span id="todoPercent" class="badge">0%</span>
+      </div>
+      <div class="progress"><div id="todoBar" class="progress-bar"></div></div>
+
+      <!-- 입력창 -->
+      <form id="todoForm" class="todo-form">
+        <select id="todoCategory" title="카테고리">
+          <option value="업무">업무</option>
+          <option value="개인">개인</option>
+        </select>
+        <input id="todoInput" type="text" placeholder="할 일을 입력하고 Enter" maxlength="100" />
+        <button type="submit" class="btn">추가</button>
+      </form>
+
+      <!-- 카테고리 필터 -->
+      <div id="todoFilters" class="chips">
+        <button class="chip active" data-filter="전체">전체</button>
+        <button class="chip" data-filter="업무">업무</button>
+        <button class="chip" data-filter="개인">개인</button>
+      </div>
+
+      <ul id="todoList" class="todo-list"></ul>
+    </section>
+
+    <!-- ⑤ 영어 학습 (넓은 카드) -->
+    <section class="card wide" data-widget="english">
+      <div class="card-head">
+        <h2>오늘의 영어</h2>
+        <div class="eng-stats">
+          <span class="badge" title="연속 학습일">🔥 <b id="streakDays">0</b>일 연속</span>
+          <span class="badge" title="외운 단어 누적">📚 누적 <b id="learnedCount">0</b>단어</span>
+        </div>
+      </div>
+
+      <!-- 탭: 오늘의 단어 / 회화 / 복습 목록 -->
+      <div class="tabs">
+        <button class="tab active" data-tab="words">오늘의 단어</button>
+        <button class="tab" data-tab="phrases">오늘의 회화</button>
+        <button class="tab" data-tab="review">복습 목록 <span id="reviewCount" class="count"></span></button>
+      </div>
+
+      <div id="tab-words" class="tab-panel"></div>
+      <div id="tab-phrases" class="tab-panel hidden"></div>
+      <div id="tab-review" class="tab-panel hidden"></div>
+    </section>
+
+  </main>
+
+  <footer class="footer muted small">
+    날씨: Open-Meteo · 증시: Yahoo Finance (지연 시세일 수 있음)
+  </footer>
+
+  <!-- 스크립트: 설정 → 단어 데이터 → 메인 순서로 불러옴 -->
+  <script src="config.js"></script>
+  <script src="words.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
