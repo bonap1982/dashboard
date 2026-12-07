@@ -329,8 +329,9 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--navy); f
 .set-row { display: grid; grid-template-columns: 34px repeat(2, minmax(0, 1fr)) 32px; gap: 6px; align-items: center; font-size: 0.8rem; }
 
 /* ── ⑥ 영어 ── */
-.word-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); }
-.word-card { background: var(--soft); border-radius: 14px; padding: 13px 14px; border: 1.5px solid transparent; }
+.word-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); }
+.word-card { background: var(--soft); border-radius: 14px; padding: 13px 14px; border: 1.5px solid transparent; display: flex; flex-direction: column; }
+.word-card .btn-row { margin-top: auto; } /* 버튼을 카드 맨 아래에 맞춤 */
 .word-card.learned { border-color: var(--tint-ink); }
 .word-top { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .word { font-size: 1.15rem; font-weight: 800; }
@@ -343,7 +344,7 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--navy); f
 .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
 .mini-btn { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 5px 9px; font-size: 0.78rem; }
 .mini-btn.on { background: var(--tint-ink); border-color: var(--tint-ink); color: var(--card); }
-.phrase-list, .quiz-list { display: grid; gap: 12px; }
+.phrase-list, .quiz-list { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
 .phrase-card, .quiz-card { background: var(--soft); border-radius: 14px; padding: 13px 14px; }
 .phrase-sit { font-size: 0.72rem; font-weight: 800; color: var(--tint-ink); }
 .phrase-en { font-size: 1.02rem; font-weight: 700; margin: 4px 0 2px; }
@@ -356,6 +357,18 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--navy); f
 .quiz-explain { font-size: 0.84rem; color: var(--muted); margin: 8px 0 0; }
 .review-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .review-item .meaning { margin: 0; flex: 1; font-weight: 400; color: var(--muted); }
+/* 뜻 가리기: 한글 뜻·해석을 가리고, 누르면 그 칸만 보임 */
+.tabs .tab-tool { margin-left: auto; flex: none; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer; align-self: center; margin-bottom: 4px; }
+.tabs .tab-tool.on { background: var(--tint-ink); border-color: var(--tint-ink); color: var(--card); }
+.en-hide .masked:not(.peek) {
+  position: relative; color: transparent !important; cursor: pointer; user-select: none;
+  background: var(--card); border: 1px dashed var(--line); border-radius: 8px; min-height: 1.6em;
+}
+.en-hide .masked:not(.peek)::after {
+  content: "🤔 뜻을 떠올린 뒤 눌러서 확인"; position: absolute; inset: 0; display: flex; align-items: center; padding: 0 8px;
+  color: var(--muted); font-size: 0.74rem; font-weight: 600; white-space: nowrap; overflow: hidden;
+}
+.en-hide .masked.peek { cursor: pointer; }
 
 /* ── 팝업 창 ── */
 .modal {

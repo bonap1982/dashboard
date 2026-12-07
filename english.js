@@ -12,6 +12,7 @@
   const { h, $ } = App;
   const E = CONFIG.english;
   let tab = Store.get("english.tab", "words");
+  let hide = Store.get("english.hide", false); // 뜻 가리기 (단어 공부용)
 
   // 학습 기록
   let learned = Store.get("learned", []);
@@ -82,6 +83,10 @@
     [["words", "오늘의 단어"], ["phrases", "오늘의 회화"], ["quiz", "실전 문제"], ["review", `복습 목록${review.length ? " " + review.length : ""}`]]
       .forEach(([v, label]) => tabs.append(h("button", { class: "tab" + (tab === v ? " active" : ""), type: "button", text: label,
         onclick: () => { tab = v; Store.set("english.tab", v); render(); } })));
+    // 뜻 가리기 버튼: 켜면 한글 뜻·해석이 가려지고, 가려진 칸을 누르면 그 칸만 보임
+    tabs.append(h("button", { class: "tab-tool" + (hide ? " on" : ""), type: "button", title: "한글 뜻을 가리고 영어만 보며 떠올리기",
+      text: hide ? "🙈 뜻 가리는 중" : "🙈 뜻 가리기", onclick: () => { hide = !hide; Store.set("english.hide", hide); render(); } }));
+    body.classList.toggle("en-hide", hide);
     body.append(tabs);
     ({ words: renderWords, phrases: renderPhrases, quiz: renderQuiz, review: renderReview })[tab](body);
   }
@@ -93,9 +98,9 @@
       const inReview = review.includes(w.word);
       grid.append(h("div", { class: "word-card" + (isLearned ? " learned" : "") },
         h("div", { class: "word-top" }, h("span", { class: "word", text: w.word }), h("span", { class: "ipa", text: w.ipa }), h("span", { class: "level " + w.level, text: w.level })),
-        h("p", { class: "meaning", text: w.meaning }),
+        h("p", { class: "meaning masked", text: w.meaning }),
         h("p", { class: "example", text: w.example }),
-        h("p", { class: "example-ko", text: w.exampleKo }),
+        h("p", { class: "example-ko masked", text: w.exampleKo }),
         h("div", { class: "btn-row" },
           miniBtn("🔊 단어", () => speak(w.word)),
           miniBtn("🔊 예문", () => speak(w.example)),
@@ -122,7 +127,7 @@
       list.append(h("div", { class: "phrase-card" },
         h("div", { class: "phrase-sit", text: "# " + p.situation }),
         h("p", { class: "phrase-en", text: p.en }),
-        h("p", { class: "phrase-ko", text: p.ko }),
+        h("p", { class: "phrase-ko masked", text: p.ko }),
         h("div", { class: "btn-row" },
           miniBtn("🔊 듣기", () => speak(p.en)),
           miniBtn("🐢 천천히", () => speak(p.en, 0.6)),
@@ -184,7 +189,7 @@
       body.append(h("div", { class: "review-item" },
         h("span", { class: "word", text: w.word }),
         h("span", { class: "ipa", text: w.ipa }),
-        h("p", { class: "meaning", text: w.meaning }),
+        h("p", { class: "meaning masked", text: w.meaning }),
         miniBtn("🔊", () => speak(w.word)),
         miniBtn("외웠어요 · 제거", () => {
           review = review.filter((x) => x !== word);
@@ -198,6 +203,11 @@
   App.register("english", {
     init() {
       if ("speechSynthesis" in window) speechSynthesis.getVoices(); // 음성 목록 미리 불러오기
+      // 가려진 뜻을 누르면 그 칸만 보이기/다시 가리기
+      $("#englishBody").addEventListener("click", (e) => {
+        const m = hide && e.target.closest(".masked");
+        if (m) m.classList.toggle("peek");
+      });
       render();
       App.on("daychange", render); // 자정이 지나면 새 단어·문장·문제
     },
