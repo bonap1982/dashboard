@@ -109,6 +109,8 @@
   App.register("todo", {
     init() {
       render();
+      // 다른 기기에서 바뀐 할 일이 동기화로 들어오면 다시 읽어 그리기
+      App.on("sync-updated", () => { todos = Store.get("todos", []); editingId = null; render(); });
     },
   });
 })();

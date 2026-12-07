@@ -1,7 +1,7 @@
 // =====================================================================
 // storage.js — 데이터 저장·백업 담당
 // 브라우저의 localStorage(브라우저 안의 작은 저장 공간)에 "dash." 로 시작하는 이름으로 저장합니다.
-// ※ 데이터는 기기(브라우저)마다 따로 저장됩니다. 다른 기기로 옮길 때는 백업 파일을 쓰세요.
+// ※ 데이터는 기기(브라우저)마다 저장됩니다. 할 일·기념일은 sync.js가 내 서버로 기기 간 동기화합니다.
 // =====================================================================
 
 const Store = (() => {
@@ -63,7 +63,7 @@ const Store = (() => {
   function exportData() {
     const data = {};
     keys()
-      .filter((k) => !k.startsWith("cache."))
+      .filter((k) => !k.startsWith("cache.") && !k.startsWith("sync.")) // 임시 자료·동기화 비밀번호는 백업에서 제외
       .forEach((k) => { data[k] = get(k, null); });
     return { app: "my-dashboard", version: 2, exportedAt: new Date().toISOString(), data };
   }

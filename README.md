@@ -39,7 +39,8 @@
 | `words.js` | 영어 단어 100개 |
 | `conversations.js` | 회화 문장 40개 + 실전 문제 30개 |
 | `server.py` | 내 PC용 서버 (파이썬 기본 기능만 사용) |
-| `worker.js` | (선택) 나만의 Cloudflare 중계 코드 |
+| `worker.js` | 나만의 Cloudflare 서버 코드 (증시·뉴스 중계 + 동기화 저장소) |
+| `sync.js` | 할 일·개인 기념일 기기 간 동기화 |
 
 ## 3. 설정 바꾸기 (`config.js`를 메모장으로 열어 수정)
 
@@ -79,7 +80,8 @@
 ## 5. 데이터 저장과 백업
 
 - 할 일·일정·운동·영어 기록은 **이 기기의 브라우저(localStorage)** 에만 저장됩니다. 서버로 보내지 않습니다.
-- 그래서 PC와 휴대폰의 기록은 따로입니다. 옮기려면 ⚙ 설정 → **백업 파일 내려받기** → 다른 기기에서 **백업 파일로 복원**.
+- **할 일·개인 기념일**은 7번의 내 서버를 만들면 모든 기기에서 자동으로 같아집니다.
+- 그 밖의 기록(운동·영어 등)은 기기마다 따로입니다. 옮기려면 ⚙ 설정 → **백업 파일 내려받기** → 다른 기기에서 **백업 파일로 복원**.
 - 브라우저의 "인터넷 사용 기록 삭제"에서 사이트 데이터를 지우면 기록도 지워집니다. 가끔 백업해 두세요.
 
 ## 6. 데이터 출처와 원칙
@@ -100,15 +102,26 @@
 
 - 테스트용 가짜 데이터는 사용하지 않습니다. 화면의 모든 숫자는 실제로 받아온 값입니다.
 
-## 7. (선택) 나만의 중계 만들기 — 증시·뉴스를 더 안정적으로
+## 7. 나만의 서버 만들기 (Cloudflare 무료) — 증시·뉴스 안정화 + 할 일 기기 간 동기화
 
-무료 공용 중계(allorigins)는 가끔 실패합니다. Cloudflare 무료 계정으로 나만의 중계를 만들 수 있습니다.
+서버 하나(`worker.js`)가 두 가지를 합니다. ① 증시·뉴스 중계(무료 공용 중계보다 빠르고 안정적) ② 할 일·개인 기념일 동기화(PC·휴대폰 같은 내용).
 
-1. https://dash.cloudflare.com 에서 무료 가입
-2. 왼쪽 메뉴 **Workers & Pages** → **Create** → **Create Worker** → 이름 입력(예: `dash-proxy`) → **Deploy**
-3. **Edit code** → 기존 코드를 모두 지우고 `worker.js` 내용을 붙여 넣기 → **Deploy**
-4. 표시된 주소(예: `https://dash-proxy.아이디.workers.dev`)를 `config.js`의 `proxyUrl: ""` 따옴표 안에 넣기
-5. GitHub에 다시 올리기 (아래 8번)
+1. https://dash.cloudflare.com 에서 무료 가입 (이메일 인증까지)
+2. **저장소 만들기**: 왼쪽 메뉴 **Storage & Databases → Workers KV** → **Create instance(Create namespace)** → 이름 `dash-data` → 만들기
+3. **서버 만들기**: 왼쪽 메뉴 **Compute(Workers) → Workers & Pages** → **Create** → **Start with Hello World!** → 이름 `dash-proxy` → **Deploy**
+4. **코드 넣기**: 만든 Worker 화면 오른쪽 위 **Edit code** → 왼쪽 `worker.js` 내용을 모두 지우고
+   https://bonap1982.github.io/dashboard/worker.js 의 내용을 전부 복사해 붙여넣기 → 오른쪽 위 **Deploy**
+5. **저장소 연결**: Worker 화면 **Bindings**(또는 Settings → Bindings) → **Add binding** → **KV namespace**
+   → Variable name `DASH_KV`, KV namespace `dash-data` → **Add binding / Deploy**
+6. **동기화 비밀번호 등록**: Worker 화면 **Settings → Variables and Secrets** → **Add** → Type **Secret**
+   → Variable name `SYNC_KEY`, Value = 내가 정한 비밀번호(영문·숫자 12자 이상 권장) → **Deploy**
+   - 비밀번호는 코드나 GitHub에 들어가지 않고 Cloudflare 안에만 보관됩니다.
+7. Worker 화면에 보이는 주소(예: `https://dash-proxy.아이디.workers.dev`)를 Claude에게 알려 주면 `config.js`의 `proxyUrl`에 넣어 배포합니다.
+   (직접 하려면 ⚙ 설정 → 기기 간 동기화의 서버 주소 칸에 입력)
+8. **기기마다 한 번**: 대시보드 ⚙ 설정 → **기기 간 동기화** → 6번의 비밀번호 입력 → **저장 후 동기화**
+   - PC에서 먼저 하면 PC의 할 일이 서버에 올라가고, 휴대폰에서 하면 그 할 일이 내려옵니다.
+
+**확인**: 설정에 "동기화됨 · 마지막 시각"이 보이면 정상. 증시 카드 맨 아래 출처가 "내 중계"로 나오면 중계도 정상입니다.
 
 ## 8. 수정 후 인터넷 주소에 반영하기
 
@@ -133,7 +146,6 @@ git push origin main:gh-pages
 ## 10. 확장 아이디어
 
 - 구글 캘린더 연동 (일정 데이터 구조는 이미 맞춰 둠)
-- 기기 간 자동 동기화 (Cloudflare KV 등 개인 저장소)
 - 환율 계산기, 관심 종목 미니 차트, 포트폴리오 수익률
 - 오늘의 명언, 운동 루틴 추천, 영어 단어 퀴즈 모드
 - `kospi_report`(코스피 데일리 리포트)와 연결

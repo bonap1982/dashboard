@@ -137,12 +137,14 @@ const App = (() => {
     /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
 
   // 제한 시간이 있는 fetch (오래 걸리면 포기)
-  async function fetchWithTimeout(url, ms = 12000) {
+  // opts: fetch 옵션(method, headers, body) + okOnly:false 이면 오류 응답도 그대로 돌려줌
+  async function fetchWithTimeout(url, ms = 12000, opts = {}) {
+    const { okOnly = true, ...init } = opts;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), ms);
     try {
-      const res = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
-      if (!res.ok) throw new Error("HTTP " + res.status);
+      const res = await fetch(url, { ...init, signal: ctrl.signal, cache: "no-store" });
+      if (okOnly && !res.ok) throw new Error("HTTP " + res.status);
       return res;
     } finally {
       clearTimeout(timer);
@@ -150,11 +152,14 @@ const App = (() => {
   }
 
   // 대상 주소를 여러 경로로 차례대로 시도해 글자(text)로 돌려줌 → { text, via }
+  // 내 Cloudflare 서버 주소 (⚙ 설정에 넣은 값 → config.js 의 proxyUrl 순)
+  const serverUrl = () => (Store.get("server.url", "") || CONFIG.proxyUrl || "").trim().replace(/\/+$/, "");
+
   async function fetchRelay(targetUrl, timeout = 12000) {
     const enc = encodeURIComponent(targetUrl);
     const routes = [];
     if (isLocalHost) routes.push({ name: "내 PC 서버", url: "/api/proxy?url=" + enc });
-    if (CONFIG.proxyUrl) routes.push({ name: "내 중계", url: CONFIG.proxyUrl.replace(/\/+$/, "") + "/?url=" + enc });
+    if (serverUrl()) routes.push({ name: "내 중계", url: serverUrl() + "/?url=" + enc });
     routes.push({ name: "공용 중계 A", url: "https://api.allorigins.win/get?url=" + enc, json: true });
     routes.push({ name: "공용 중계 B", url: "https://api.allorigins.win/raw?url=" + enc });
 
@@ -469,7 +474,7 @@ const App = (() => {
       h("h4", { text: "증시·뉴스 데이터 경로" }),
       h("p", { class: "muted small", text:
         (isLocalHost ? "내 PC 서버(server.py) 사용 중. " : "") +
-        (CONFIG.proxyUrl ? "내 중계 주소가 설정되어 있습니다. " : "내 중계 주소 없음 → 무료 공용 중계를 사용합니다(가끔 실패할 수 있음). ") +
+        (serverUrl() ? "내 중계 주소가 설정되어 있습니다. " : "내 중계 주소 없음 → 무료 공용 중계를 사용합니다(가끔 실패할 수 있음). ") +
         "설정 방법은 README.md를 참고하세요." })));
 
     // 초기화
@@ -544,7 +549,7 @@ const App = (() => {
     h, $, $$, safeUrl, fmtNum, uid, pad,
     parts, today, keyOf, addDays, diffDays, weekday, weekStart, addMonths, isoWeek,
     fmtDate, fmtTime, fmtDateTime, relTime, WEEK_KO,
-    on, emit, fetchRelay, fetchWithTimeout, isLocalHost,
+    on, emit, fetchRelay, fetchWithTimeout, isLocalHost, serverUrl,
     openModal, closeModal, toast, ask, register,
     getDdays: null, // calendar.js가 채움
   };

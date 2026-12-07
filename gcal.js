@@ -271,5 +271,6 @@
     } catch (e) { console.error("달력 오류:", e); }
   });
   App.on("daychange", () => { view = null; selected = null; render(); });
+  App.on("sync-updated", render); // 동기화로 기념일이 바뀌면 달력 점 다시 그리기
   App.on("resume", () => { const c = cache(); if (connected() && getToken() && (!c || Date.now() - c.time > 15 * 60000)) sync(); });
 })();

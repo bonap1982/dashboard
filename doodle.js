@@ -419,4 +419,5 @@
     window.addEventListener("resize", () => { clearTimeout(timer); timer = setTimeout(() => drawArt(false), 150); });
   });
   App.on("daychange", render); // 자정이 지나면 다시 확인
+  App.on("sync-updated", render); // 다른 기기에서 기념일이 바뀌면 다시 확인
 })();
