@@ -70,8 +70,37 @@
     { id: "l7", name: "유튜브", url: "https://www.youtube.com/" },
   ];
   const links = () => Store.get("links", null) || DEFAULT_LINKS;
-  // 사이트 아이콘(파비콘): 구글 공개 아이콘 주소 사용, 실패하면 숨김
-  const iconOf = (url) => { try { return "https://www.google.com/s2/favicons?sz=32&domain=" + new URL(url).hostname; } catch { return ""; } };
+  // ── 대표 아이콘 ──
+  // 자주 쓰는 사이트는 직접 그린 아이콘(회사 망에서도 항상 보임), 그 밖의 사이트는 로고를 받아오고
+  // 못 받으면 이름 첫 글자 동그라미로 대신합니다. 아이콘 그림은 아래 고정된 문자열만 사용합니다.
+  const SVG = (bg, inner) => `<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="${bg}"/>${inner}</svg>`;
+  const BUILTIN = {
+    "mail.google.com": () => SVG("#ffffff", '<rect x="9" y="14" width="30" height="21" rx="3" fill="none" stroke="#ea4335" stroke-width="3"/><path d="M10 16l14 11 14-11" fill="none" stroke="#ea4335" stroke-width="3" stroke-linejoin="round"/>'),
+    "calendar.google.com": () => SVG("#ffffff", `<rect x="10" y="11" width="28" height="27" rx="4" fill="none" stroke="#1a73e8" stroke-width="3"/><rect x="10" y="11" width="28" height="7" rx="3" fill="#1a73e8"/><text x="24" y="34" text-anchor="middle" font-size="14" font-weight="800" fill="#1a73e8" font-family="sans-serif">${App.parts(new Date()).d}</text>`),
+    "drive.google.com": () => SVG("#ffffff", '<path d="M18 10h12l11 19h-12z" fill="#fbbc04"/><path d="M18 10L7 29l6 10 11-19z" fill="#34a853"/><path d="M13 39h23l6-10H19z" fill="#4285f4"/>'),
+    "www.naver.com": () => SVG("#03c75a", '<path d="M14 13h7l7 11V13h6v22h-7l-7-11v11h-6z" fill="#fff"/>'),
+    "finance.naver.com": () => SVG("#03c75a", '<path d="M11 33l9-9 6 5 11-13" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M31 16h6v6" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>'),
+    "chatgpt.com": () => SVG("#111827", '<circle cx="24" cy="24" r="10" fill="none" stroke="#fff" stroke-width="3"/><path d="M24 9v6M24 33v6M9 24h6M33 24h6M13.4 13.4l4.2 4.2M30.4 30.4l4.2 4.2M13.4 34.6l4.2-4.2M30.4 17.6l4.2-4.2" stroke="#fff" stroke-width="3" stroke-linecap="round"/>'),
+    "www.youtube.com": () => SVG("#ff0000", '<path d="M20 15l14 9-14 9z" fill="#fff"/>'),
+  };
+  const COLORS = ["#4f6bd8", "#16a085", "#e67e22", "#8e44ad", "#d6336c", "#2c3e50", "#0f8b8d"];
+  function iconFor(href, name) {
+    const box = h("span", { class: "ql-icon" });
+    let host = "";
+    try { host = new URL(href).hostname; } catch {}
+    const make = BUILTIN[host] || BUILTIN[host.replace(/^www\./, "")] || BUILTIN["www." + host];
+    if (make) { box.innerHTML = make(); return box; }
+    // 첫 글자 동그라미 (이름마다 같은 색)
+    const ch = (name || "?").trim().charAt(0).toUpperCase();
+    const color = COLORS[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
+    box.append(h("span", { class: "ql-letter", text: ch, style: `background:${color}` }));
+    // 사이트 로고 시도: 받아지면 글자 위에 덮고, 실패(차단·없음)하면 그대로 글자
+    const img = h("img", { src: "https://www.google.com/s2/favicons?sz=64&domain=" + host, alt: "" });
+    img.onload = () => { if (img.naturalWidth > 16) box.classList.add("has-img"); else img.remove(); };
+    img.onerror = () => img.remove();
+    box.append(img);
+    return box;
+  }
 
   function renderLinks() {
     const bar = $("#quickLinks");
@@ -80,12 +109,12 @@
     links().forEach((l) => {
       const href = App.safeUrl(l.url); // http(s) 주소만 허용 (위험한 주소 차단)
       if (!href) return;
-      const img = h("img", { src: iconOf(href), alt: "", width: 16, height: 16, loading: "lazy" });
-      img.onerror = () => img.remove();
-      bar.append(h("a", { class: "ql", href, target: "_blank", rel: "noopener noreferrer", title: href }, img, h("span", { text: l.name })));
+      bar.append(h("a", { class: "ql", href, target: "_blank", rel: "noopener noreferrer", title: `${l.name} · ${href}` },
+        iconFor(href, l.name), h("span", { class: "ql-name", text: l.name })));
     });
-    bar.append(h("button", { class: "ql ql-edit", type: "button", title: "링크 편집 (⚙ 설정)", text: "✎ 편집",
-      onclick: () => $("#settingsBtn").click() }));
+    bar.append(h("button", { class: "ql ql-edit", type: "button", title: "링크 편집 (⚙ 설정)" },
+      h("span", { class: "ql-icon" }, h("span", { class: "ql-letter ql-plus", text: "✎" })), h("span", { class: "ql-name", text: "편집" })));
+    bar.lastChild.onclick = () => $("#settingsBtn").click();
   }
 
   function linkSection() {

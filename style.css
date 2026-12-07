@@ -568,21 +568,27 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--navy); f
   .hero:not(.has-doodle) .mini-cal { order: 9; }
 }
 
-/* ── 빠른 링크 (배너 아래 한 줄) ── */
+/* ── 빠른 링크 (배너 아래 한 줄, 앱 아이콘 모양) ── */
 .quick-links {
-  max-width: 1440px; margin: 0 auto; padding: 12px 24px 0;
-  display: flex; flex-wrap: wrap; gap: 8px;
+  max-width: 1440px; margin: 0 auto; padding: 14px 24px 0;
+  display: flex; flex-wrap: wrap; gap: 6px 4px;
 }
 .quick-links .ql {
-  display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border-radius: 999px;
-  background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow);
-  color: var(--ink); text-decoration: none; font-size: 0.86rem; font-weight: 600; cursor: pointer; font-family: inherit;
+  display: flex; flex-direction: column; align-items: center; gap: 6px; width: 76px; padding: 8px 2px 6px;
+  border-radius: 14px; border: 0; background: transparent; color: var(--ink); text-decoration: none;
+  font: inherit; cursor: pointer;
 }
-.quick-links .ql:hover { border-color: var(--navy); }
-.quick-links .ql img { width: 16px; height: 16px; border-radius: 3px; }
-.quick-links .ql-edit { color: var(--muted); box-shadow: none; background: transparent; }
+.quick-links .ql:hover { background: var(--card); box-shadow: var(--shadow); }
+.ql-icon { position: relative; width: 44px; height: 44px; border-radius: 12px; box-shadow: var(--shadow), 0 0 0 1px var(--line); background: var(--card); overflow: hidden; display: block; }
+.ql-icon svg { width: 100%; height: 100%; display: block; }
+.ql-icon img { position: absolute; inset: 8px; width: 28px; height: 28px; opacity: 0; }
+.ql-icon.has-img img { opacity: 1; }
+.ql-icon.has-img .ql-letter { visibility: hidden; }
+.ql-letter { width: 100%; height: 100%; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 1.1rem; }
+.ql-plus { background: var(--soft); color: var(--muted); }
+.ql-name { font-size: 0.74rem; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ql-row { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 @media (max-width: 600px) {
-  .quick-links { padding: 10px 12px 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } /* 휴대폰: 옆으로 밀어서 */
-  .quick-links .ql { flex: none; }
+  .quick-links { padding: 10px 8px 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } /* 휴대폰: 옆으로 밀어서 */
+  .quick-links .ql { flex: none; width: 68px; }
 }
