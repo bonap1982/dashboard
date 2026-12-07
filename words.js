@@ -1,6 +1,6 @@
 // =====================================================================
 // words.js — 영어 학습 데이터
-// 단어(WORDS)와 회화 문장(PHRASES)을 마음대로 추가·수정해도 됩니다.
+// 단어(WORDS)를 마음대로 추가·수정해도 됩니다. (회화·실전 문제는 conversations.js)
 // 형식만 지키면 됩니다: { word, ipa, meaning, example, exampleKo, level }
 // level 은 "초급" / "중급" / "고급" 중 하나로 써 주세요.
 // =====================================================================
@@ -78,40 +78,39 @@ const WORDS = [
   { word: "reservation", ipa: "/ˌrezərˈveɪʃn/", meaning: "예약", example: "I have a reservation under the name Kim.", exampleKo: "김이라는 이름으로 예약했습니다.", level: "초급" },
   { word: "appreciate", ipa: "/əˈpriːʃieɪt/", meaning: "감사하다, 진가를 알다", example: "I really appreciate your quick response.", exampleKo: "빠른 답변 정말 감사합니다.", level: "초급" },
   { word: "convenient", ipa: "/kənˈviːniənt/", meaning: "편리한, 형편이 좋은", example: "What time is convenient for you?", exampleKo: "몇 시가 편하세요?", level: "초급" },
-];
 
-// ── 오늘의 회화 문장 ───────────────────────────────────────────
-// 형식: { situation(상황), en(영어), ko(한글 해석) }
-const PHRASES = [
-  { situation: "회의", en: "Let's get started. The first item on the agenda is the schedule.", ko: "시작하겠습니다. 첫 번째 안건은 일정입니다." },
-  { situation: "회의", en: "Could you walk us through the latest numbers?", ko: "최신 수치를 차근차근 설명해 주시겠어요?" },
-  { situation: "회의", en: "I'd like to add something to what Mr. Lee just said.", ko: "방금 이 부장님 말씀에 덧붙이고 싶은 게 있습니다." },
-  { situation: "회의", en: "Let's take this offline and discuss it after the meeting.", ko: "이건 회의 끝나고 따로 이야기합시다." },
-  { situation: "회의", en: "To sum up, we will revise the estimate and share it by Friday.", ko: "정리하면, 견적을 수정해서 금요일까지 공유하겠습니다." },
-  { situation: "회의", en: "Do we have a consensus on this, or should we vote?", ko: "이 건에 모두 동의하시나요, 아니면 표결할까요?" },
-  { situation: "보고", en: "Overall, the project is on track, but procurement is slightly delayed.", ko: "전반적으로 프로젝트는 계획대로지만 조달이 약간 지연되고 있습니다." },
-  { situation: "보고", en: "The progress rate this week is 45%, which is 3% behind the plan.", ko: "이번 주 공정률은 45%로 계획보다 3% 늦습니다." },
-  { situation: "보고", en: "The main risk is the long lead time for the transformers.", ko: "주요 리스크는 변압기의 긴 납기입니다." },
-  { situation: "보고", en: "We recommend Option A because it is cheaper and faster to install.", ko: "더 저렴하고 설치가 빠르기 때문에 A안을 권고합니다." },
-  { situation: "보고", en: "Based on our evaluation, the second bidder offers the best value.", ko: "평가 결과, 두 번째 입찰사가 가장 가성비가 좋습니다." },
-  { situation: "보고", en: "We expect to recover the delay by adding a night shift.", ko: "야간 근무를 추가해 지연을 만회할 것으로 예상합니다." },
-  { situation: "이메일", en: "I hope this email finds you well.", ko: "잘 지내고 계시길 바랍니다. (이메일 첫 인사)" },
-  { situation: "이메일", en: "Please find the revised quotation attached for your review.", ko: "검토하실 수 있도록 수정 견적서를 첨부드립니다." },
-  { situation: "이메일", en: "Could you please confirm the delivery date at your earliest convenience?", ko: "가능하실 때 빨리 납기일을 확인해 주시겠어요?" },
-  { situation: "이메일", en: "Just a quick reminder that the deadline is this Friday.", ko: "마감이 이번 주 금요일이라는 점 다시 한번 알려드립니다." },
-  { situation: "이메일", en: "Please let me know if you have any questions.", ko: "궁금한 점이 있으면 알려 주세요." },
-  { situation: "이메일", en: "Sorry for the late reply. I was on a business trip.", ko: "답장이 늦어 죄송합니다. 출장 중이었습니다." },
-  { situation: "출장", en: "I'm here to visit the construction site for a progress check.", ko: "공정 확인을 위해 공사 현장을 방문하러 왔습니다." },
-  { situation: "출장", en: "Could you arrange a pickup from the airport?", ko: "공항 픽업을 준비해 주실 수 있나요?" },
-  { situation: "출장", en: "I'd like to check in. I have a reservation for three nights.", ko: "체크인하려고 합니다. 3박 예약했습니다." },
-  { situation: "출장", en: "Is there a safety briefing before we enter the site?", ko: "현장에 들어가기 전에 안전 교육이 있나요?" },
-  { situation: "출장", en: "Thank you for your hospitality during my visit.", ko: "방문 기간 동안 환대해 주셔서 감사합니다." },
-  { situation: "전화", en: "This is Kim from the engineering team. Is this a good time to talk?", ko: "설계팀 김입니다. 지금 통화 괜찮으세요?" },
-  { situation: "전화", en: "Sorry, could you speak a little more slowly?", ko: "죄송한데, 조금만 천천히 말씀해 주시겠어요?" },
-  { situation: "전화", en: "Let me check and get back to you within an hour.", ko: "확인해 보고 한 시간 안에 다시 연락드리겠습니다." },
-  { situation: "협상", en: "Is there any flexibility on the price?", ko: "가격 조정의 여지가 있을까요?" },
-  { situation: "협상", en: "We can accept these terms if the delivery is moved up by two weeks.", ko: "납기를 2주 앞당겨 주시면 이 조건을 수락할 수 있습니다." },
-  { situation: "발표", en: "Let me start with a brief overview of the project.", ko: "프로젝트 개요를 간단히 말씀드리며 시작하겠습니다." },
-  { situation: "발표", en: "As you can see from this chart, costs have stabilized.", ko: "이 차트에서 보시듯이 비용이 안정되었습니다." },
-  { situation: "발표", en: "That's all from me. I'm happy to take any questions.", ko: "제 발표는 여기까지입니다. 질문 받겠습니다." },
+  // ── 2.0 추가: 보고·평가 ──
+  { word: "baseline", ipa: "/ˈbeɪslaɪn/", meaning: "기준선, 기준 계획", example: "We compared the actual cost against the baseline budget.", exampleKo: "실제 비용을 기준 예산과 비교했습니다.", level: "중급" },
+  { word: "forecast", ipa: "/ˈfɔːrkæst/", meaning: "예측(하다), 전망", example: "Our revenue forecast for next quarter is slightly lower.", exampleKo: "다음 분기 매출 전망은 약간 낮습니다.", level: "초급" },
+  { word: "projection", ipa: "/prəˈdʒekʃn/", meaning: "추정치, 예상", example: "Based on current projections, we will finish in August.", exampleKo: "현재 추정으로는 8월에 완료될 것입니다.", level: "중급" },
+  { word: "deviation", ipa: "/ˌdiːviˈeɪʃn/", meaning: "(계획에서) 벗어남, 편차", example: "Any deviation from the design must be approved in writing.", exampleKo: "설계에서 벗어나는 모든 변경은 서면 승인이 필요합니다.", level: "고급" },
+  { word: "root cause", ipa: "/ruːt kɔːz/", meaning: "근본 원인", example: "We are still investigating the root cause of the failure.", exampleKo: "고장의 근본 원인을 아직 조사 중입니다.", level: "중급" },
+  { word: "corrective action", ipa: "/kəˈrektɪv ˈækʃn/", meaning: "시정 조치", example: "The vendor submitted a corrective action plan yesterday.", exampleKo: "업체가 어제 시정 조치 계획을 제출했습니다.", level: "고급" },
+  { word: "sign-off", ipa: "/ˈsaɪn ɔːf/", meaning: "최종 승인(서명)", example: "We need the client's sign-off before construction starts.", exampleKo: "공사 시작 전에 발주처의 최종 승인이 필요합니다.", level: "중급" },
+  { word: "turnaround time", ipa: "/ˈtɜːrnəraʊnd taɪm/", meaning: "처리(회신) 소요 시간", example: "The turnaround time for drawing review is five working days.", exampleKo: "도면 검토 회신 기간은 영업일 5일입니다.", level: "중급" },
+  { word: "interim", ipa: "/ˈɪntərɪm/", meaning: "중간의, 임시의", example: "I will present the interim report at the next meeting.", exampleKo: "다음 회의에서 중간 보고서를 발표하겠습니다.", level: "중급" },
+  { word: "comprehensive", ipa: "/ˌkɑːmprɪˈhensɪv/", meaning: "종합적인, 포괄적인", example: "We need a comprehensive review of all safety procedures.", exampleKo: "모든 안전 절차에 대한 종합 검토가 필요합니다.", level: "중급" },
+  { word: "quantify", ipa: "/ˈkwɑːntɪfaɪ/", meaning: "수치화하다", example: "Can you quantify the impact of the delay?", exampleKo: "지연의 영향을 수치로 나타낼 수 있나요?", level: "고급" },
+  { word: "highlight", ipa: "/ˈhaɪlaɪt/", meaning: "강조하다, 주요 사항", example: "I'd like to highlight three key risks.", exampleKo: "세 가지 핵심 리스크를 강조하고 싶습니다.", level: "초급" },
+  { word: "outstanding", ipa: "/aʊtˈstændɪŋ/", meaning: "미해결의, 미지급의 (뛰어난)", example: "There are still two outstanding issues with the vendor.", exampleKo: "업체와 아직 해결되지 않은 문제가 두 건 있습니다.", level: "중급" },
+  { word: "in line with", ipa: "/ɪn laɪn wɪð/", meaning: "~에 부합하는, ~대로", example: "The results are in line with our expectations.", exampleKo: "결과는 우리 예상과 일치합니다.", level: "중급" },
+  { word: "ahead of schedule", ipa: "/əˈhed əv ˈskedʒuːl/", meaning: "예정보다 앞선", example: "The cable laying is ahead of schedule.", exampleKo: "케이블 포설이 예정보다 앞서 있습니다.", level: "초급" },
+  { word: "scope creep", ipa: "/skoʊp kriːp/", meaning: "작업 범위가 슬금슬금 늘어남", example: "We must control scope creep to protect the budget.", exampleKo: "예산을 지키려면 작업 범위 확대를 통제해야 합니다.", level: "고급" },
+  { word: "ballpark figure", ipa: "/ˈbɔːlpɑːrk ˈfɪɡjər/", meaning: "대략적인 수치", example: "Can you give me a ballpark figure for the total cost?", exampleKo: "총비용을 대략적으로 알려 주실 수 있나요?", level: "중급" },
+  { word: "rationale", ipa: "/ˌræʃəˈnæl/", meaning: "근거, 논리적 이유", example: "Please explain the rationale behind this decision.", exampleKo: "이 결정의 근거를 설명해 주세요.", level: "고급" },
+  { word: "sustainable", ipa: "/səˈsteɪnəbl/", meaning: "지속 가능한", example: "We are looking for a more sustainable energy solution.", exampleKo: "더 지속 가능한 에너지 솔루션을 찾고 있습니다.", level: "중급" },
+
+  // ── 2.0 추가: 투자·경제 ──
+  { word: "volatility", ipa: "/ˌvɑːləˈtɪləti/", meaning: "변동성", example: "Market volatility increased after the rate announcement.", exampleKo: "금리 발표 후 시장 변동성이 커졌습니다.", level: "고급" },
+  { word: "yield", ipa: "/jiːld/", meaning: "수익률, (채권) 금리", example: "The 10-year Treasury yield rose to five percent.", exampleKo: "미국 10년물 국채 금리가 5%로 올랐습니다.", level: "중급" },
+  { word: "earnings", ipa: "/ˈɜːrnɪŋz/", meaning: "(기업) 실적, 이익", example: "The company's earnings beat market expectations.", exampleKo: "그 회사의 실적은 시장 예상을 웃돌았습니다.", level: "초급" },
+  { word: "guidance", ipa: "/ˈɡaɪdns/", meaning: "(회사가 밝힌) 실적 전망", example: "The firm lowered its full-year guidance.", exampleKo: "회사가 연간 실적 전망을 낮췄습니다.", level: "중급" },
+  { word: "rally", ipa: "/ˈræli/", meaning: "(주가) 반등, 급등", example: "Tech stocks led the rally on Wall Street.", exampleKo: "기술주가 월가의 반등을 이끌었습니다.", level: "중급" },
+  { word: "sell-off", ipa: "/ˈsel ɔːf/", meaning: "(대량) 매도, 급락", example: "Chip stocks fell sharply in a broad sell-off.", exampleKo: "광범위한 매도세 속에 반도체주가 급락했습니다.", level: "중급" },
+  { word: "inflation", ipa: "/ɪnˈfleɪʃn/", meaning: "물가 상승, 인플레이션", example: "Inflation remains above the central bank's target.", exampleKo: "물가 상승률이 중앙은행 목표치를 여전히 웃돕니다.", level: "초급" },
+  { word: "exchange rate", ipa: "/ɪksˈtʃeɪndʒ reɪt/", meaning: "환율", example: "A weaker won raises the cost of imported equipment.", exampleKo: "원화 약세는 수입 장비 비용을 높입니다.", level: "초급" },
+  { word: "diversify", ipa: "/daɪˈvɜːrsɪfaɪ/", meaning: "분산하다, 다각화하다", example: "It's wise to diversify your investments.", exampleKo: "투자를 분산하는 것이 현명합니다.", level: "중급" },
+  { word: "outlook", ipa: "/ˈaʊtlʊk/", meaning: "전망", example: "The outlook for the steel industry is improving.", exampleKo: "철강 산업의 전망이 나아지고 있습니다.", level: "초급" },
+  { word: "headwind", ipa: "/ˈhedwɪnd/", meaning: "역풍, 불리한 요인", example: "High interest rates are a headwind for growth stocks.", exampleKo: "고금리는 성장주에 불리한 요인입니다.", level: "고급" },
+  { word: "momentum", ipa: "/moʊˈmentəm/", meaning: "추진력, 상승(하락) 흐름", example: "The project is gaining momentum after the approval.", exampleKo: "승인 이후 프로젝트에 탄력이 붙고 있습니다.", level: "중급" },
 ];

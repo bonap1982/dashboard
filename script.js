@@ -1,736 +1,548 @@
 // =====================================================================
-// script.js — 대시보드 동작 코드
-// 구성: 공통 도구 → 테마 → ①시계 → ②날씨 → ③증시 → ④할 일 → ⑤영어 → 위젯 설정 → 시작
-// 데이터 저장은 모두 브라우저의 localStorage(브라우저 안의 작은 저장 공간)를 씁니다.
+// script.js — 대시보드 공통 기능 (2.0)
+// 1) 화면 요소 만들기·날짜 계산 같은 공용 도구
+// 2) 상단 헤더 (시계·인사말·주차·D-Day)
+// 3) 테마 (라이트/다크/시스템)
+// 4) 위젯 관리 (접기·숨기기·드래그 순서 변경)
+// 5) 설정 창 · 백업 · 팝업 · 알림
+// 6) 증시·뉴스용 데이터 중계 함수
+// 각 위젯(weather.js 등)은 App.register("이름", { init }) 으로 등록됩니다.
 // =====================================================================
 
-// ─────────────────────────────────────────────────────────────
-// 공통 도구
-// ─────────────────────────────────────────────────────────────
+const App = (() => {
+  // ─────────────────────────────────────────────────────────────
+  // 1. 공용 도구
+  // ─────────────────────────────────────────────────────────────
 
-// 화면 요소를 id로 찾는 짧은 함수
-const $ = (id) => document.getElementById(id);
+  // 화면 요소 만들기: h("div", {class:"x", text:"글자", onclick: fn}, 자식...)
+  // 글자는 항상 textContent로 넣으므로 사용자가 입력한 내용이 HTML로 실행되지 않습니다(XSS 방지).
+  function h(tag, props, ...children) {
+    const el = document.createElement(tag);
+    if (props) {
+      for (const [k, v] of Object.entries(props)) {
+        if (v == null || v === false) continue;
+        if (k === "class") el.className = v;
+        else if (k === "text") el.textContent = v;
+        else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v);
+        else if (k === "dataset") Object.assign(el.dataset, v);
+        else if (k === "value") el.value = v;
+        else if (k === "checked" || k === "selected" || k === "disabled") el[k] = !!v;
+        else el.setAttribute(k, v === true ? "" : String(v));
+      }
+    }
+    for (const c of children.flat()) {
+      if (c == null || c === false) continue;
+      el.append(c instanceof Node ? c : String(c));
+    }
+    return el;
+  }
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
-// localStorage 읽기/쓰기 (JSON 형태로 저장, 읽기 실패 시 기본값 반환)
-const store = {
-  get(key, fallback) {
+  // 링크 주소가 http/https인지 확인 (javascript: 같은 위험한 주소 차단)
+  function safeUrl(u) {
     try {
-      const v = localStorage.getItem("dash." + key);
-      return v === null ? fallback : JSON.parse(v);
+      const url = new URL(String(u).trim());
+      return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
     } catch {
-      return fallback;
+      return null;
     }
-  },
-  set(key, value) {
-    localStorage.setItem("dash." + key, JSON.stringify(value));
-  },
-};
-
-// 새 HTML 요소를 만드는 도우미 (글자는 textContent로 넣어 안전하게 처리)
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-// 날짜를 "2026-12-07" 형식 문자열로 (내 컴퓨터 시간 기준)
-function dateKey(d = new Date()) {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
-// 시:분(:초) 형식 문자열
-function timeText(d, withSec = false) {
-  return d.toLocaleTimeString("ko-KR", {
-    hour: "2-digit", minute: "2-digit", second: withSec ? "2-digit" : undefined, hour12: false,
-  });
-}
-
-const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
-
-// ─────────────────────────────────────────────────────────────
-// 테마 (다크/라이트)
-// ─────────────────────────────────────────────────────────────
-function initTheme() {
-  const btn = $("themeBtn");
-  const update = () => {
-    btn.textContent = document.documentElement.dataset.theme === "dark" ? "☀️" : "🌙";
-  };
-  btn.addEventListener("click", () => {
-    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
-    localStorage.setItem("dash.theme", next); // 다음에 열어도 유지
-    update();
-  });
-  update();
-}
-
-// ─────────────────────────────────────────────────────────────
-// ① 날짜·시간 + 인사말
-// ─────────────────────────────────────────────────────────────
-function greetingFor(hour) {
-  if (hour >= 5 && hour < 11) return "좋은 아침이에요 ☀️";
-  if (hour >= 11 && hour < 14) return "점심 맛있게 드세요 🍚";
-  if (hour >= 14 && hour < 18) return "오후도 힘내세요 💪";
-  if (hour >= 18 && hour < 22) return "오늘 하루 수고 많으셨어요 🌇";
-  return "편안한 밤 보내세요 🌙";
-}
-
-function updateClock() {
-  const now = new Date();
-  const name = CONFIG.userName ? `${CONFIG.userName}님, ` : "";
-  $("greeting").textContent = name + greetingFor(now.getHours());
-  $("clockTime").textContent = timeText(now, true);
-  $("clockDate").textContent =
-    `${now.getFullYear()}년 ${now.getMonth() + 1}월 ${now.getDate()}일 (${WEEKDAYS[now.getDay()]})`;
-}
-
-// ─────────────────────────────────────────────────────────────
-// ② 날씨 (Open-Meteo, API 키 필요 없음)
-// ─────────────────────────────────────────────────────────────
-
-// 날씨 코드(WMO) → [아이콘, 한글 설명]
-function weatherInfo(code, isDay = 1) {
-  const map = {
-    0: [isDay ? "☀️" : "🌙", "맑음"],
-    1: [isDay ? "🌤️" : "🌙", "대체로 맑음"],
-    2: ["⛅", "구름 조금"],
-    3: ["☁️", "흐림"],
-    45: ["🌫️", "안개"], 48: ["🌫️", "짙은 안개"],
-    51: ["🌦️", "약한 이슬비"], 53: ["🌦️", "이슬비"], 55: ["🌧️", "강한 이슬비"],
-    56: ["🌧️", "어는 이슬비"], 57: ["🌧️", "어는 이슬비"],
-    61: ["🌦️", "약한 비"], 63: ["🌧️", "비"], 65: ["🌧️", "강한 비"],
-    66: ["🌧️", "어는 비"], 67: ["🌧️", "어는 비"],
-    71: ["🌨️", "약한 눈"], 73: ["🌨️", "눈"], 75: ["❄️", "많은 눈"], 77: ["🌨️", "싸락눈"],
-    80: ["🌦️", "소나기"], 81: ["🌧️", "소나기"], 82: ["⛈️", "강한 소나기"],
-    85: ["🌨️", "눈 소나기"], 86: ["❄️", "강한 눈 소나기"],
-    95: ["⛈️", "뇌우"], 96: ["⛈️", "우박 동반 뇌우"], 99: ["⛈️", "강한 우박 뇌우"],
-  };
-  return map[code] || ["🌡️", "알 수 없음"];
-}
-
-async function loadWeather() {
-  const w = CONFIG.weather;
-  const btn = $("weatherRefresh");
-  $("weatherCity").textContent = w.cityName;
-  btn.classList.add("spinning");
-
-  const url =
-    "https://api.open-meteo.com/v1/forecast" +
-    `?latitude=${w.latitude}&longitude=${w.longitude}` +
-    "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day" +
-    "&daily=weather_code,temperature_2m_max,temperature_2m_min" +
-    "&wind_speed_unit=ms&timezone=auto&forecast_days=4";
-
-  try {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const data = await res.json();
-    store.set("weatherCache", { data, time: Date.now() }); // 마지막 성공 값 저장
-    renderWeather(data);
-  } catch (err) {
-    console.warn("날씨 불러오기 실패:", err);
-    const cache = store.get("weatherCache", null);
-    if (cache) {
-      renderWeather(cache.data);
-      const note = el("p", "muted small status-line error",
-        `데이터를 불러오지 못했습니다 (마지막 성공: ${timeText(new Date(cache.time))})`);
-      $("weatherBody").appendChild(note);
-    } else {
-      $("weatherBody").innerHTML = "";
-      $("weatherBody").appendChild(el("p", "status-line error", "데이터를 불러오지 못했습니다"));
-    }
-  } finally {
-    btn.classList.remove("spinning");
   }
-}
 
-function renderWeather(data) {
-  const c = data.current;
-  const d = data.daily;
-  const [icon, desc] = weatherInfo(c.weather_code, c.is_day);
-  const body = $("weatherBody");
-  body.innerHTML = "";
+  // 숫자 표시 (1,234.56)
+  function fmtNum(n, digits = 2) {
+    if (typeof n !== "number" || !isFinite(n)) return "—";
+    return n.toLocaleString("ko-KR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  }
 
-  // 현재 날씨 (아이콘 + 기온 + 설명)
-  const now = el("div", "weather-now");
-  now.appendChild(el("div", "weather-icon", icon));
-  const tempBox = el("div");
-  tempBox.appendChild(el("div", "weather-temp", `${Math.round(c.temperature_2m)}°`));
-  tempBox.appendChild(el("div", "weather-desc",
-    `${desc} · 최고 ${Math.round(d.temperature_2m_max[0])}° / 최저 ${Math.round(d.temperature_2m_min[0])}°`));
-  now.appendChild(tempBox);
-  body.appendChild(now);
+  // 고유 번호 만들기
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-  // 체감·습도·풍속
-  const meta = el("div", "weather-meta");
-  const items = [
-    ["체감온도", `${Math.round(c.apparent_temperature)}°`],
-    ["습도", `${c.relative_humidity_2m}%`],
-    ["풍속", `${c.wind_speed_10m.toFixed(1)} m/s`],
-    ["기준 시각", c.time.slice(11, 16)],
-  ];
-  items.forEach(([label, value]) => {
-    const row = el("div");
-    row.appendChild(el("span", "muted", label + " "));
-    row.appendChild(el("b", "", value));
-    meta.appendChild(row);
+  // ── 날짜 계산 (모두 한국시간 기준, 날짜는 "2026-12-07" 글자로 다룸) ──
+  const TZ = CONFIG.timeZone || "Asia/Seoul";
+  const WEEK_KO = ["일", "월", "화", "수", "목", "금", "토"];
+  const partsFmt = new Intl.DateTimeFormat("en-US", {
+    timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
   });
-  body.appendChild(meta);
+  const pad = (n) => String(n).padStart(2, "0");
 
-  // 향후 3일 예보 (daily 배열의 1~3번째 = 내일부터)
-  const fc = el("div", "forecast");
-  for (let i = 1; i <= 3; i++) {
-    const day = new Date(d.time[i] + "T00:00:00");
-    const [fIcon, fDesc] = weatherInfo(d.weather_code[i]);
-    const box = el("div", "forecast-day");
-    box.title = fDesc;
-    box.appendChild(el("div", "", `${day.getMonth() + 1}/${day.getDate()} (${WEEKDAYS[day.getDay()]})`));
-    box.appendChild(el("div", "icon", fIcon));
-    const temps = el("div");
-    temps.appendChild(el("span", "hi", `${Math.round(d.temperature_2m_max[i])}°`));
-    temps.appendChild(document.createTextNode(" / "));
-    temps.appendChild(el("span", "lo", `${Math.round(d.temperature_2m_min[i])}°`));
-    box.appendChild(temps);
-    fc.appendChild(box);
+  // 특정 시각을 한국시간 기준 연·월·일·시·분·초로
+  function parts(d = new Date()) {
+    const o = {};
+    for (const p of partsFmt.formatToParts(d)) o[p.type] = p.value;
+    return { y: +o.year, m: +o.month, d: +o.day, hh: +o.hour % 24, mi: +o.minute, ss: +o.second };
   }
-  body.appendChild(fc);
-}
+  const makeKey = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
+  const keyToUTC = (k) => { const [y, m, d] = k.split("-").map(Number); return Date.UTC(y, m - 1, d); };
+  const utcToKey = (t) => { const x = new Date(t); return makeKey(x.getUTCFullYear(), x.getUTCMonth() + 1, x.getUTCDate()); };
 
-// ─────────────────────────────────────────────────────────────
-// ③ 주요 증시 (Yahoo Finance)
-//   1순위: 로컬 서버(server.py)의 /api/chart  → 가장 안정적
-//   2순위: 무료 중계 서비스(allorigins)       → 더블클릭 실행 시 사용
-// ─────────────────────────────────────────────────────────────
-
-// 종목 하나의 원본 데이터(JSON)를 가져오는 함수
-async function fetchYahoo(symbol) {
-  const yahooUrl =
-    `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=5d&interval=1d`;
-
-  const sources = [];
-  // 내 PC(server.py)나 같은 내부망 주소로 열었을 때만 로컬 서버를 먼저 시도
-  // (GitHub Pages 같은 인터넷 주소에서는 바로 중계 서비스 사용)
-  const isLocal = /^(localhost|127\.|10\.|192\.168\.)/.test(location.hostname);
-  if (location.protocol.startsWith("http") && isLocal) {
-    sources.push(`/api/chart?symbol=${encodeURIComponent(symbol)}`);
+  function today() { const p = parts(); return makeKey(p.y, p.m, p.d); }          // 오늘 날짜
+  function keyOf(ms) { const p = parts(new Date(ms)); return makeKey(p.y, p.m, p.d); } // 시각 → 날짜
+  const addDays = (k, n) => utcToKey(keyToUTC(k) + n * 864e5);
+  const diffDays = (from, to) => Math.round((keyToUTC(to) - keyToUTC(from)) / 864e5); // to - from (일)
+  const weekday = (k) => new Date(keyToUTC(k)).getUTCDay();                        // 0=일요일
+  const weekStart = (k) => addDays(k, -((weekday(k) + 6) % 7));                      // 그 주 월요일
+  function addMonths(k, n) {
+    const [y, m, d] = k.split("-").map(Number);
+    const first = new Date(Date.UTC(y, m - 1 + n, 1));
+    const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+    return makeKey(first.getUTCFullYear(), first.getUTCMonth() + 1, Math.min(d, last)); // 31일 → 30일 등 보정
   }
-  sources.push(`https://api.allorigins.win/raw?url=${encodeURIComponent(yahooUrl)}`);
+  // ISO 주차 (월요일 시작, 1월 4일이 포함된 주가 1주차)
+  function isoWeek(k) {
+    const t = new Date(keyToUTC(k));
+    const day = (t.getUTCDay() + 6) % 7;
+    t.setUTCDate(t.getUTCDate() - day + 3); // 그 주의 목요일
+    const year = t.getUTCFullYear();
+    const jan4 = new Date(Date.UTC(year, 0, 4));
+    const week = 1 + Math.round(((t - jan4) / 864e5 - 3 + ((jan4.getUTCDay() + 6) % 7)) / 7);
+    return { year, week };
+  }
+  // "12월 7일 (월)" 형식
+  function fmtDate(k, withYear = false) {
+    const [y, m, d] = k.split("-").map(Number);
+    return `${withYear ? y + "년 " : ""}${m}월 ${d}일 (${WEEK_KO[weekday(k)]})`;
+  }
+  // 시각 "09:05" 또는 "09:05:30" (한국시간)
+  function fmtTime(ms, withSec = false) {
+    const p = parts(new Date(ms));
+    return `${pad(p.hh)}:${pad(p.mi)}${withSec ? ":" + pad(p.ss) : ""}`;
+  }
+  // "12/7 09:05" (오늘이면 시각만)
+  function fmtDateTime(ms) {
+    const k = keyOf(ms);
+    if (k === today()) return fmtTime(ms);
+    const [, m, d] = k.split("-").map(Number);
+    return `${m}/${d} ${fmtTime(ms)}`;
+  }
+  // "3분 전" 형식
+  function relTime(ms) {
+    const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+    if (s < 60) return "방금";
+    if (s < 3600) return Math.floor(s / 60) + "분 전";
+    if (s < 86400) return Math.floor(s / 3600) + "시간 전";
+    return Math.floor(s / 86400) + "일 전";
+  }
 
-  let lastError;
-  for (const url of sources) {
+  // ── 간단한 이벤트 전달 (위젯끼리 소식 주고받기) ──
+  const listeners = {};
+  const on = (name, fn) => (listeners[name] = listeners[name] || []).push(fn);
+  const emit = (name, data) => (listeners[name] || []).forEach((fn) => { try { fn(data); } catch (e) { console.error(e); } });
+
+  // ─────────────────────────────────────────────────────────────
+  // 6. 데이터 중계 (증시·뉴스처럼 브라우저 직접 호출이 막힌 사이트용)
+  // ─────────────────────────────────────────────────────────────
+  const isLocalHost = location.protocol.startsWith("http") &&
+    /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
+
+  // 제한 시간이 있는 fetch (오래 걸리면 포기)
+  async function fetchWithTimeout(url, ms = 12000) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms);
     try {
-      // 10초 안에 응답이 없으면 포기하고 다음 방법으로
-      const res = await fetch(url, { signal: AbortSignal.timeout(10000), cache: "no-store" });
+      const res = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
       if (!res.ok) throw new Error("HTTP " + res.status);
-      return await res.json();
-    } catch (err) {
-      lastError = err;
+      return res;
+    } finally {
+      clearTimeout(timer);
     }
   }
-  throw lastError;
-}
 
-// 원본 데이터에서 현재가·전일 대비만 뽑아내는 함수
-function parseQuote(json) {
-  const result = json.chart.result[0];
-  const closes = (result.indicators.quote[0].close || []).filter((v) => v !== null);
-  const price = result.meta.regularMarketPrice ?? closes[closes.length - 1];
-  const prev = closes.length >= 2 ? closes[closes.length - 2] : result.meta.chartPreviousClose;
-  const change = price - prev;
-  return {
-    price,
-    change,
-    pct: (change / prev) * 100,
-    marketTime: result.meta.regularMarketTime * 1000, // 시세 기준 시각
+  // 대상 주소를 여러 경로로 차례대로 시도해 글자(text)로 돌려줌 → { text, via }
+  async function fetchRelay(targetUrl, timeout = 12000) {
+    const enc = encodeURIComponent(targetUrl);
+    const routes = [];
+    if (isLocalHost) routes.push({ name: "내 PC 서버", url: "/api/proxy?url=" + enc });
+    if (CONFIG.proxyUrl) routes.push({ name: "내 중계", url: CONFIG.proxyUrl.replace(/\/+$/, "") + "/?url=" + enc });
+    routes.push({ name: "공용 중계 A", url: "https://api.allorigins.win/get?url=" + enc, json: true });
+    routes.push({ name: "공용 중계 B", url: "https://api.allorigins.win/raw?url=" + enc });
+
+    let lastErr;
+    for (const r of routes) {
+      try {
+        const res = await fetchWithTimeout(r.url, timeout);
+        let text;
+        if (r.json) {
+          // allorigins /get 은 {contents: "원본 내용"} 형태로 돌려줌
+          const j = await res.json();
+          const code = j.status && j.status.http_code;
+          if (code && code >= 400) throw new Error("원본 HTTP " + code);
+          text = j.contents;
+        } else {
+          text = await res.text();
+        }
+        if (!text) throw new Error("빈 응답");
+        return { text, via: r.name };
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    throw lastErr || new Error("모든 경로 실패");
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // 5. 팝업 창 · 알림
+  // ─────────────────────────────────────────────────────────────
+  let lastFocus = null;
+  function openModal(title, body, opts = {}) {
+    lastFocus = document.activeElement;
+    $("#modalTitle").textContent = title;
+    const box = $("#modalBody");
+    box.innerHTML = "";
+    box.append(body);
+    $("#modal").classList.toggle("wide", !!opts.wide);
+    $("#modal").classList.remove("hidden");
+    const first = box.querySelector("input, select, textarea, button");
+    if (first && !opts.noFocus) first.focus();
+  }
+  function closeModal() {
+    $("#modal").classList.add("hidden");
+    $("#modalBody").innerHTML = "";
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+  let toastTimer;
+  function toast(msg) {
+    const t = $("#toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+  }
+  // 확인 창 (브라우저 기본 confirm 사용 — 단순함 우선)
+  const ask = (msg) => window.confirm(msg);
+
+  // ─────────────────────────────────────────────────────────────
+  // 3. 테마 (라이트 / 다크 / 시스템 설정 따름)
+  // ─────────────────────────────────────────────────────────────
+  const THEME_LABEL = { system: "시스템", light: "라이트", dark: "다크" };
+  const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+  function themePref() { return Store.get("theme", "system"); }
+  function applyTheme() {
+    const pref = themePref();
+    const dark = pref === "dark" || (pref === "system" && darkQuery.matches);
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    const btn = $("#themeBtn");
+    btn.textContent = pref === "system" ? "◐" : dark ? "☾" : "☀";
+    btn.title = `테마: ${THEME_LABEL[pref]} (눌러서 변경)`;
+  }
+  function setTheme(pref) {
+    Store.set("theme", pref);
+    applyTheme();
+  }
+  function initTheme() {
+    applyTheme();
+    // 시스템 설정이 바뀌면(밤에 자동 다크 등) 따라감
+    darkQuery.addEventListener ? darkQuery.addEventListener("change", applyTheme) : darkQuery.addListener(applyTheme);
+    $("#themeBtn").addEventListener("click", () => {
+      const order = ["system", "light", "dark"];
+      const next = order[(order.indexOf(themePref()) + 1) % order.length];
+      setTheme(next);
+      toast(`테마: ${THEME_LABEL[next]}`);
+    });
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // 2. 상단 헤더 (시계·인사말·날짜·주차·D-Day)
+  // ─────────────────────────────────────────────────────────────
+  function greetingFor(hour) {
+    if (hour >= 5 && hour < 11) return "좋은 아침이에요";
+    if (hour >= 11 && hour < 14) return "점심 맛있게 드세요";
+    if (hour >= 14 && hour < 18) return "오후도 힘내세요";
+    if (hour >= 18 && hour < 22) return "오늘 하루 수고 많으셨어요";
+    return "편안한 밤 보내세요";
+  }
+  let lastDay = null;
+  let lastHour = null;
+  function tickHeader() {
+    const p = parts();
+    $("#clock").textContent = `${pad(p.hh)}:${pad(p.mi)}:${pad(p.ss)}`;
+    const k = makeKey(p.y, p.m, p.d);
+    if (p.hh !== lastHour || k !== lastDay) {
+      const name = Store.get("userName", CONFIG.userName || "");
+      const w = isoWeek(k);
+      $("#greeting").textContent = `${name ? name + "님, " : ""}${greetingFor(p.hh)} · ${w.week}주차`;
+      $("#todayText").textContent = `${p.y}년 ${p.m}월 ${p.d}일 ${WEEK_KO[weekday(k)]}요일`;
+      lastHour = p.hh;
+    }
+    if (k !== lastDay) {
+      if (lastDay !== null) emit("daychange", k); // 자정이 지나면 위젯들에 알림
+      lastDay = k;
+      renderHeroDdays();
+    }
+  }
+  // 헤더의 D-Day 표시 (calendar.js가 App.getDdays 를 채워 줌)
+  function renderHeroDdays() {
+    const box = $("#heroDdays");
+    box.innerHTML = "";
+    const list = typeof App.getDdays === "function" ? App.getDdays().slice(0, 3) : [];
+    list.forEach((d) => {
+      box.append(h("span", { class: "badge", title: fmtDate(d.date, true) },
+        h("b", { text: d.days === 0 ? "D-Day" : `D-${d.days}` }), " " + d.title));
+    });
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // 4. 위젯 관리 (순서·접기·숨기기)
+  // ─────────────────────────────────────────────────────────────
+  const WIDGETS = {
+    weather: "날씨", market: "증시", todo: "할 일", calendar: "일정·D-Day",
+    news: "뉴스", health: "건강·운동", english: "영어 학습",
   };
-}
-
-// 숫자를 1,234.56 형식으로
-const fmt = (n, digits = 2) =>
-  n.toLocaleString("ko-KR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
-
-async function loadMarkets() {
-  const btn = $("marketRefresh");
-  btn.classList.add("spinning");
-  $("marketStatus").textContent = "불러오는 중…";
-  $("marketStatus").classList.remove("error");
-
-  const cache = store.get("marketCache", {}); // { 심볼: {price, change, pct, savedAt} }
-
-  // 모든 종목을 동시에 요청 (하나가 실패해도 나머지는 표시)
-  const results = await Promise.allSettled(
-    CONFIG.markets.map((m) => fetchYahoo(m.symbol).then(parseQuote))
-  );
-
-  let failCount = 0;
-  results.forEach((r, i) => {
-    const sym = CONFIG.markets[i].symbol;
-    if (r.status === "fulfilled") {
-      cache[sym] = { ...r.value, savedAt: Date.now(), stale: false };
-    } else {
-      failCount++;
-      console.warn(`${sym} 불러오기 실패:`, r.reason);
-      if (cache[sym]) cache[sym].stale = true; // 예전 값이 있으면 "오래된 값" 표시
-    }
-  });
-  store.set("marketCache", cache);
-  renderMarkets(cache);
-
-  // 상태 문구
-  const status = $("marketStatus");
-  if (failCount === 0) {
-    status.textContent = `업데이트: ${timeText(new Date(), true)} · ${CONFIG.marketRefreshMinutes}분마다 자동 갱신`;
-  } else {
-    const savedTimes = Object.values(cache).map((c) => c.savedAt).filter(Boolean);
-    const last = savedTimes.length ? timeText(new Date(Math.max(...savedTimes))) : "없음";
-    status.textContent = `데이터를 불러오지 못했습니다 (${failCount}개 항목, 마지막 성공: ${last})`;
-    status.classList.add("error");
+  function getLayout() {
+    const saved = Store.get("layout", null) || {};
+    const order = (saved.order || []).filter((id) => WIDGETS[id]);
+    Object.keys(WIDGETS).forEach((id) => { if (!order.includes(id)) order.push(id); }); // 새 위젯 보충
+    return { order, hidden: saved.hidden || [], collapsed: saved.collapsed || [] };
   }
-  btn.classList.remove("spinning");
-}
-
-function renderMarkets(cache) {
-  const body = $("marketBody");
-  body.innerHTML = "";
-  let currentGroup = null;
-
-  CONFIG.markets.forEach((m) => {
-    // 그룹(한국/미국/환율) 제목
-    if (m.group !== currentGroup) {
-      currentGroup = m.group;
-      body.appendChild(el("div", "market-group-title", m.group));
-    }
-    const q = cache[m.symbol];
-    const row = el("div", "market-row" + (q && q.stale ? " stale" : ""));
-    row.appendChild(el("span", "market-name", m.name));
-
-    if (!q) {
-      row.appendChild(el("span", "market-price muted", "—"));
-      row.appendChild(el("span", "market-change muted", "데이터 없음"));
-    } else {
-      // 상승=빨강(▲), 하락=파랑(▼)
-      const dir = q.change > 0 ? "up" : q.change < 0 ? "down" : "flat";
-      const arrow = q.change > 0 ? "▲" : q.change < 0 ? "▼" : "-";
-      const priceEl = el("span", "market-price", fmt(q.price));
-      priceEl.title = "시세 기준: " + new Date(q.marketTime).toLocaleString("ko-KR");
-      row.appendChild(priceEl);
-      row.appendChild(el("span", "market-change " + dir,
-        `${arrow} ${fmt(Math.abs(q.change))} (${q.pct >= 0 ? "+" : ""}${q.pct.toFixed(2)}%)`));
-    }
-    body.appendChild(row);
-  });
-}
-
-// ─────────────────────────────────────────────────────────────
-// ④ 할 일 (To-do)
-// ─────────────────────────────────────────────────────────────
-let todos = store.get("todos", []);   // [{id, text, cat, done, star}]
-let todoFilter = "전체";
-
-function saveTodos() {
-  store.set("todos", todos);
-  renderTodos();
-}
-
-function renderTodos() {
-  const list = $("todoList");
-  list.innerHTML = "";
-
-  // 정렬: 미완료 먼저 → 중요(★) 먼저 → 최근 추가 먼저
-  const shown = todos
-    .filter((t) => todoFilter === "전체" || t.cat === todoFilter)
-    .sort((a, b) => a.done - b.done || b.star - a.star || b.id - a.id);
-
-  if (shown.length === 0) {
-    list.appendChild(el("li", "empty", "할 일이 없습니다. 위에서 추가해 보세요!"));
+  function saveLayout(layout) {
+    Store.set("layout", layout);
+    applyLayout();
   }
+  function card(id) { return $(`.card[data-widget="${id}"]`); }
 
-  shown.forEach((t) => {
-    const li = el("li", "todo-item" + (t.done ? " done" : ""));
-
-    // 완료 체크
-    const check = document.createElement("input");
-    check.type = "checkbox";
-    check.checked = t.done;
-    check.addEventListener("change", () => { t.done = check.checked; saveTodos(); });
-
-    // 중요 표시
-    const star = el("button", "star-btn" + (t.star ? " on" : ""), t.star ? "★" : "☆");
-    star.title = "중요 표시";
-    star.addEventListener("click", () => { t.star = !t.star; saveTodos(); });
-
-    // 삭제
-    const del = el("button", "del-btn", "✕");
-    del.title = "삭제";
-    del.addEventListener("click", () => {
-      todos = todos.filter((x) => x.id !== t.id);
-      saveTodos();
+  function applyLayout() {
+    const layout = getLayout();
+    const grid = $("#grid");
+    layout.order.forEach((id) => {
+      const c = card(id);
+      if (!c) return;
+      grid.append(c); // 순서대로 맨 뒤에 붙이면 원하는 순서가 됨
+      c.classList.toggle("hidden", layout.hidden.includes(id));
+      const collapsed = layout.collapsed.includes(id);
+      c.classList.toggle("collapsed", collapsed);
+      const btn = c.querySelector(".collapse-btn");
+      if (btn) {
+        btn.textContent = collapsed ? "▸" : "▾";
+        btn.title = collapsed ? "펼치기" : "접기";
+        btn.setAttribute("aria-expanded", String(!collapsed));
+      }
     });
-
-    li.append(check, el("span", "tag " + t.cat, t.cat), el("span", "todo-text", t.text), star, del);
-    list.appendChild(li);
-  });
-
-  // 진행률 (현재 필터에 보이는 항목 기준)
-  const doneCount = shown.filter((t) => t.done).length;
-  const percent = shown.length ? Math.round((doneCount / shown.length) * 100) : 0;
-  $("todoPercent").textContent = `${percent}% (${doneCount}/${shown.length})`;
-  $("todoBar").style.width = percent + "%";
-}
-
-function initTodos() {
-  // 추가
-  $("todoForm").addEventListener("submit", (e) => {
-    e.preventDefault(); // 페이지 새로고침 막기
-    const text = $("todoInput").value.trim();
-    if (!text) return;
-    todos.push({ id: Date.now(), text, cat: $("todoCategory").value, done: false, star: false });
-    $("todoInput").value = "";
-    saveTodos();
-  });
-
-  // 카테고리 필터 버튼
-  document.querySelectorAll("#todoFilters .chip").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      todoFilter = chip.dataset.filter;
-      document.querySelectorAll("#todoFilters .chip").forEach((c) => c.classList.toggle("active", c === chip));
-      renderTodos();
-    });
-  });
-  renderTodos();
-}
-
-// ─────────────────────────────────────────────────────────────
-// ⑤ 영어 일일 학습
-// ─────────────────────────────────────────────────────────────
-
-// 오늘이 1970-01-01부터 며칠째인지 (매일 1씩 증가 → 매일 다른 단어)
-function dayNumber(d = new Date()) {
-  return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
-}
-
-// 항상 같은 결과가 나오는 "섞기" (같은 seed면 같은 순서 → 모든 단어가 고르게 돌아가며 나옴)
-function seededShuffle(length, seed) {
-  const order = [...Array(length).keys()];
-  let s = seed;
-  const rand = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
-  for (let i = order.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [order[i], order[j]] = [order[j], order[i]];
   }
-  return order;
-}
 
-// 오늘 보여줄 항목 고르기: 섞인 순서에서 날짜만큼 이동해 n개
-function pickToday(list, n, seed) {
-  const order = seededShuffle(list.length, seed);
-  const start = (dayNumber() * n) % list.length;
-  return Array.from({ length: Math.min(n, list.length) }, (_, i) => list[order[(start + i) % list.length]]);
-}
+  // 각 카드 머리에 [드래그 손잡이] [접기] [숨기기] 버튼 추가
+  function decorateCards() {
+    $$(".card[data-widget]").forEach((c) => {
+      const id = c.dataset.widget;
+      let tools = c.querySelector(".card-tools");
+      if (!tools) {
+        tools = h("div", { class: "card-tools" });
+        c.querySelector(".card-head").append(tools);
+      }
+      const handle = h("button", { class: "tool-btn sys drag-handle", type: "button", title: "끌어서 순서 변경 (PC)", text: "⋮⋮" });
+      const collapse = h("button", {
+        class: "tool-btn sys collapse-btn", type: "button",
+        onclick: () => {
+          const l = getLayout();
+          l.collapsed = l.collapsed.includes(id) ? l.collapsed.filter((x) => x !== id) : [...l.collapsed, id];
+          saveLayout(l);
+        },
+      });
+      const hide = h("button", {
+        class: "tool-btn sys", type: "button", title: "숨기기 (설정에서 다시 표시)", text: "✕",
+        onclick: () => {
+          const l = getLayout();
+          l.hidden = [...new Set([...l.hidden, id])];
+          saveLayout(l);
+          toast(`'${WIDGETS[id]}' 위젯을 숨겼습니다. ⚙ 설정에서 다시 켤 수 있어요.`);
+        },
+      });
+      tools.append(handle, collapse, hide);
 
-// 발음 듣기 (브라우저 내장 음성 합성)
-function speak(text) {
-  if (!("speechSynthesis" in window)) {
-    alert("이 브라우저는 음성 기능을 지원하지 않습니다. 크롬이나 엣지를 사용해 주세요.");
-    return;
-  }
-  speechSynthesis.cancel(); // 이전 음성 중단
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = "en-US";
-  u.rate = CONFIG.english.speechRate;
-  const voice = speechSynthesis.getVoices().find((v) => v.lang === "en-US") ||
-                speechSynthesis.getVoices().find((v) => v.lang.startsWith("en"));
-  if (voice) u.voice = voice;
-  speechSynthesis.speak(u);
-}
-
-// 학습 기록 (localStorage)
-let learned = store.get("learned", []);       // 외운 단어 목록 (누적)
-let review = store.get("review", []);         // 복습할 단어 목록
-let studyDays = store.get("studyDays", []);   // 공부한 날짜 목록
-let spokenToday = store.get("spoken." + dateKey(), []); // 오늘 따라 말한 문장
-
-// 오늘 공부한 날로 기록
-function markStudied() {
-  const today = dateKey();
-  if (!studyDays.includes(today)) {
-    studyDays.push(today);
-    store.set("studyDays", studyDays);
-  }
-  updateEnglishStats();
-}
-
-// 연속 학습일 계산: 오늘(또는 아직 안 했다면 어제)부터 거꾸로 하루씩 확인
-function calcStreak() {
-  const days = new Set(studyDays);
-  const d = new Date();
-  if (!days.has(dateKey(d))) d.setDate(d.getDate() - 1);
-  let streak = 0;
-  while (days.has(dateKey(d))) {
-    streak++;
-    d.setDate(d.getDate() - 1);
-  }
-  return streak;
-}
-
-function updateEnglishStats() {
-  $("streakDays").textContent = calcStreak();
-  $("learnedCount").textContent = learned.length;
-  $("reviewCount").textContent = review.length ? `(${review.length})` : "";
-}
-
-// 작은 버튼 만들기 도우미
-function miniBtn(text, onClick, on = false) {
-  const b = el("button", "mini-btn" + (on ? " on" : ""), text);
-  b.addEventListener("click", onClick);
-  return b;
-}
-
-// 단어 탭
-function renderWords() {
-  const panel = $("tab-words");
-  panel.innerHTML = "";
-  const grid = el("div", "word-grid");
-
-  pickToday(WORDS, CONFIG.english.wordsPerDay, 7).forEach((w) => {
-    const isLearned = learned.includes(w.word);
-    const inReview = review.includes(w.word);
-    const card = el("div", "word-card" + (isLearned ? " learned" : ""));
-
-    const top = el("div", "word-top");
-    top.append(el("span", "word", w.word), el("span", "ipa", w.ipa), el("span", "level " + w.level, w.level));
-    card.appendChild(top);
-    card.appendChild(el("p", "meaning", w.meaning));
-    card.appendChild(el("p", "example", w.example));
-    card.appendChild(el("p", "example-ko", w.exampleKo));
-
-    const actions = el("div", "word-actions");
-    actions.append(
-      miniBtn("🔊 단어", () => speak(w.word)),
-      miniBtn("🔊 예문", () => speak(w.example)),
-      miniBtn(isLearned ? "✔ 외웠어요" : "외웠어요", () => {
-        learned = isLearned ? learned.filter((x) => x !== w.word) : [...learned, w.word];
-        store.set("learned", learned);
-        if (!isLearned) markStudied();
-        updateEnglishStats();
-        renderWords();
-      }, isLearned),
-      miniBtn(inReview ? "📌 복습 중" : "복습에 추가", () => {
-        review = inReview ? review.filter((x) => x !== w.word) : [...review, w.word];
-        store.set("review", review);
-        updateEnglishStats();
-        renderWords();
-        renderReview();
-      }, inReview)
-    );
-    card.appendChild(actions);
-    grid.appendChild(card);
-  });
-  panel.appendChild(grid);
-}
-
-// 회화 탭
-function renderPhrases() {
-  const panel = $("tab-phrases");
-  panel.innerHTML = "";
-  const list = el("div", "phrase-list");
-
-  pickToday(PHRASES, CONFIG.english.phrasesPerDay, 3).forEach((p) => {
-    const done = spokenToday.includes(p.en);
-    const card = el("div", "phrase-card");
-    card.appendChild(el("div", "phrase-situation", "# " + p.situation));
-    card.appendChild(el("p", "phrase-en", p.en));
-    card.appendChild(el("p", "phrase-ko", p.ko));
-    const actions = el("div", "word-actions");
-    actions.append(
-      miniBtn("🔊 듣기", () => speak(p.en)),
-      miniBtn("🐢 천천히", () => {
-        const original = CONFIG.english.speechRate;
-        CONFIG.english.speechRate = 0.6;
-        speak(p.en);
-        CONFIG.english.speechRate = original;
-      }),
-      miniBtn(done ? "✔ 따라 말했어요" : "따라 말하기 완료", () => {
-        spokenToday = done ? spokenToday.filter((x) => x !== p.en) : [...spokenToday, p.en];
-        store.set("spoken." + dateKey(), spokenToday);
-        if (!done) markStudied();
-        renderPhrases();
-      }, done)
-    );
-    card.appendChild(actions);
-    list.appendChild(card);
-  });
-  panel.appendChild(list);
-}
-
-// 복습 목록 탭
-function renderReview() {
-  const panel = $("tab-review");
-  panel.innerHTML = "";
-  if (review.length === 0) {
-    panel.appendChild(el("p", "empty", "복습할 단어가 없습니다. 모르는 단어에서 '복습에 추가'를 눌러 보세요."));
-    return;
-  }
-  review.forEach((word) => {
-    const w = WORDS.find((x) => x.word === word);
-    if (!w) return;
-    const row = el("div", "review-item");
-    row.append(
-      el("span", "word", w.word),
-      el("span", "ipa", w.ipa),
-      el("p", "meaning", w.meaning),
-      miniBtn("🔊", () => speak(w.word)),
-      miniBtn("제거", () => {
-        review = review.filter((x) => x !== word);
-        store.set("review", review);
-        updateEnglishStats();
-        renderReview();
-        renderWords();
-      })
-    );
-    panel.appendChild(row);
-  });
-}
-
-function initEnglish() {
-  // 탭 전환
-  document.querySelectorAll(".tab").forEach((tab) => {
-    tab.addEventListener("click", () => {
-      document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t === tab));
-      ["words", "phrases", "review"].forEach((name) => {
-        $("tab-" + name).classList.toggle("hidden", name !== tab.dataset.tab);
+      // ── 드래그 앤 드롭 (PC 마우스용) ──
+      handle.addEventListener("mousedown", () => { c.draggable = true; });
+      c.addEventListener("dragstart", (e) => {
+        c.classList.add("dragging");
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", id);
+      });
+      c.addEventListener("dragend", () => {
+        c.draggable = false;
+        c.classList.remove("dragging");
+        $$(".card.drop-target").forEach((x) => x.classList.remove("drop-target"));
+      });
+      c.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        $$(".card.drop-target").forEach((x) => x !== c && x.classList.remove("drop-target"));
+        if (!c.classList.contains("dragging")) c.classList.add("drop-target");
+      });
+      c.addEventListener("drop", (e) => {
+        e.preventDefault();
+        const from = e.dataTransfer.getData("text/plain");
+        if (!from || from === id) return;
+        const l = getLayout();
+        const order = l.order.filter((x) => x !== from);
+        const fromIdx = getLayout().order.indexOf(from);
+        const toIdx = getLayout().order.indexOf(id);
+        const at = order.indexOf(id) + (fromIdx < toIdx ? 1 : 0); // 아래로 끌면 뒤에, 위로 끌면 앞에
+        order.splice(at, 0, from);
+        l.order = order;
+        saveLayout(l);
       });
     });
-  });
-  // 일부 브라우저는 음성 목록을 늦게 불러오므로 미리 요청
-  if ("speechSynthesis" in window) speechSynthesis.getVoices();
+  }
 
-  renderWords();
-  renderPhrases();
-  renderReview();
-  updateEnglishStats();
-}
+  // ─────────────────────────────────────────────────────────────
+  // 5. 설정 창
+  // ─────────────────────────────────────────────────────────────
+  function openSettings() {
+    const wrap = h("div");
 
-// ─────────────────────────────────────────────────────────────
-// 위젯 설정 (순서 바꾸기·숨기기)
-// ─────────────────────────────────────────────────────────────
-const WIDGET_NAMES = { clock: "날짜·시간", weather: "날씨", market: "주요 증시", todo: "할 일", english: "오늘의 영어" };
-const DEFAULT_LAYOUT = Object.keys(WIDGET_NAMES).map((id) => ({ id, visible: true }));
+    // 테마
+    const seg = h("div", { class: "seg" });
+    ["light", "dark", "system"].forEach((p) => {
+      seg.append(h("button", {
+        type: "button", class: themePref() === p ? "active" : "", text: THEME_LABEL[p],
+        onclick: () => { setTheme(p); $$("button", seg).forEach((b) => b.classList.toggle("active", b.textContent === THEME_LABEL[p])); },
+      }));
+    });
+    wrap.append(h("div", { class: "set-section" }, h("h4", { text: "테마" }), seg));
 
-function getLayout() {
-  const saved = store.get("layout", null);
-  if (!saved) return DEFAULT_LAYOUT.map((x) => ({ ...x }));
-  // 새 위젯이 추가된 경우를 대비해 빠진 항목 보충
-  Object.keys(WIDGET_NAMES).forEach((id) => {
-    if (!saved.find((x) => x.id === id)) saved.push({ id, visible: true });
-  });
-  return saved.filter((x) => WIDGET_NAMES[x.id]);
-}
+    // 이름
+    const nameInput = h("input", { type: "text", maxlength: 20, placeholder: "예: 홍길동", value: Store.get("userName", CONFIG.userName || "") });
+    wrap.append(h("div", { class: "set-section" }, h("h4", { text: "인사말 이름" }),
+      h("div", { class: "inline-form" }, nameInput,
+        h("button", { class: "btn primary", type: "button", text: "저장", onclick: () => {
+          Store.set("userName", nameInput.value.trim()); lastHour = null; tickHeader(); toast("저장했습니다");
+        } }))));
 
-// 저장된 순서대로 카드를 다시 배치하고 숨김 처리
-function applyLayout(layout) {
-  const grid = $("grid");
-  layout.forEach(({ id, visible }) => {
-    const card = grid.querySelector(`[data-widget="${id}"]`);
-    card.classList.toggle("hidden", !visible);
-    grid.appendChild(card); // 맨 뒤로 옮기기를 순서대로 반복 → 원하는 순서가 됨
-  });
-}
-
-function renderSettings() {
-  const layout = getLayout();
-  const list = $("settingsList");
-  list.innerHTML = "";
-
-  layout.forEach((item, i) => {
-    const li = el("li");
-    const label = el("label");
-    const cb = document.createElement("input");
-    cb.type = "checkbox";
-    cb.checked = item.visible;
-    cb.addEventListener("change", () => { item.visible = cb.checked; saveLayout(layout); });
-    label.append(cb, el("span", "", WIDGET_NAMES[item.id]));
-
-    // 위/아래 이동 버튼
-    const move = (dir) => {
-      const j = i + dir;
-      if (j < 0 || j >= layout.length) return;
-      [layout[i], layout[j]] = [layout[j], layout[i]];
-      saveLayout(layout);
+    // 위젯 표시·순서
+    const list = h("ul", { class: "set-list" });
+    const drawList = () => {
+      list.innerHTML = "";
+      const l = getLayout();
+      l.order.forEach((id, i) => {
+        const cb = h("input", { type: "checkbox", checked: !l.hidden.includes(id), onchange: () => {
+          const ll = getLayout();
+          ll.hidden = cb.checked ? ll.hidden.filter((x) => x !== id) : [...ll.hidden, id];
+          saveLayout(ll);
+        } });
+        const move = (dir) => {
+          const ll = getLayout();
+          const j = i + dir;
+          if (j < 0 || j >= ll.order.length) return;
+          [ll.order[i], ll.order[j]] = [ll.order[j], ll.order[i]];
+          saveLayout(ll);
+          drawList();
+        };
+        list.append(h("li", null,
+          h("label", null, cb, h("span", { text: WIDGETS[id] })),
+          h("button", { class: "icon-btn small", type: "button", title: "위로", text: "▲", onclick: () => move(-1) }),
+          h("button", { class: "icon-btn small", type: "button", title: "아래로", text: "▼", onclick: () => move(1) })));
+      });
     };
-    const up = el("button", "icon-btn small", "▲");
-    up.addEventListener("click", () => move(-1));
-    const down = el("button", "icon-btn small", "▼");
-    down.addEventListener("click", () => move(1));
+    drawList();
+    wrap.append(h("div", { class: "set-section" },
+      h("h4", { text: "위젯 표시 · 순서" }),
+      h("p", { class: "muted small", text: "체크를 끄면 숨겨집니다. PC에서는 카드 머리의 ⋮⋮ 를 끌어서도 순서를 바꿀 수 있습니다." }),
+      list,
+      h("button", { class: "btn", type: "button", text: "배치 기본값으로", onclick: () => { Store.remove("layout"); applyLayout(); drawList(); } })));
 
-    li.append(label, up, down);
-    list.appendChild(li);
-  });
-}
+    // 백업 / 복원
+    const fileInput = h("input", { type: "file", accept: "application/json,.json", class: "hidden" });
+    fileInput.addEventListener("change", async () => {
+      const f = fileInput.files[0];
+      if (!f) return;
+      try {
+        const obj = JSON.parse(await f.text());
+        if (!ask("백업 파일의 내용으로 현재 데이터를 덮어씁니다. 계속할까요?")) return;
+        Store.importData(obj);
+        toast("복원했습니다. 화면을 새로 고칩니다.");
+        setTimeout(() => location.reload(), 800);
+      } catch (err) {
+        toast("복원 실패: " + err.message);
+      }
+    });
+    wrap.append(h("div", { class: "set-section" },
+      h("h4", { text: "데이터 백업 · 복원" }),
+      h("p", { class: "muted small", text: "할 일·일정·운동·영어 기록은 이 기기의 브라우저에만 저장됩니다. 다른 기기로 옮기거나 보관하려면 백업 파일을 내려받으세요." }),
+      h("div", { class: "btn-row" },
+        h("button", { class: "btn primary", type: "button", text: "백업 파일 내려받기", onclick: downloadBackup }),
+        h("button", { class: "btn", type: "button", text: "백업 파일로 복원", onclick: () => fileInput.click() }),
+        fileInput)));
 
-function saveLayout(layout) {
-  store.set("layout", layout);
-  applyLayout(layout);
-  renderSettings();
-}
+    // 데이터 중계 상태
+    wrap.append(h("div", { class: "set-section" },
+      h("h4", { text: "증시·뉴스 데이터 경로" }),
+      h("p", { class: "muted small", text:
+        (isLocalHost ? "내 PC 서버(server.py) 사용 중. " : "") +
+        (CONFIG.proxyUrl ? "내 중계 주소가 설정되어 있습니다. " : "내 중계 주소 없음 → 무료 공용 중계를 사용합니다(가끔 실패할 수 있음). ") +
+        "설정 방법은 README.md를 참고하세요." })));
 
-function initSettings() {
-  $("settingsBtn").addEventListener("click", () => {
-    $("settingsPanel").classList.toggle("hidden");
-    renderSettings();
-  });
-  $("settingsClose").addEventListener("click", () => $("settingsPanel").classList.add("hidden"));
-  $("settingsReset").addEventListener("click", () => {
-    localStorage.removeItem("dash.layout");
-    applyLayout(getLayout());
-    renderSettings();
-  });
-  applyLayout(getLayout());
-}
+    // 초기화
+    wrap.append(h("div", { class: "set-section" },
+      h("h4", { text: "초기화" }),
+      h("button", { class: "btn danger", type: "button", text: "모든 데이터 지우기", onclick: () => {
+        if (!ask("할 일·일정·운동·영어 기록과 설정이 모두 지워집니다. 먼저 백업을 권장합니다. 정말 지울까요?")) return;
+        if (!ask("되돌릴 수 없습니다. 한 번 더 확인합니다. 지울까요?")) return;
+        Store.clearAll();
+        location.reload();
+      } })));
 
-// ─────────────────────────────────────────────────────────────
-// 시작: 페이지가 열리면 모든 위젯 실행
-// ─────────────────────────────────────────────────────────────
-function start() {
-  initTheme();
-  initSettings();
+    openModal("설정", wrap);
+  }
 
-  // ① 시계: 즉시 표시 후 1초마다 갱신
-  updateClock();
-  setInterval(updateClock, 1000);
+  // 백업 파일 내려받기
+  function downloadBackup() {
+    const data = Store.exportData();
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const a = h("a", { href: URL.createObjectURL(blob), download: `dashboard-backup-${today().replace(/-/g, "")}.json` });
+    document.body.append(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    toast("백업 파일을 내려받았습니다");
+  }
 
-  // ② 날씨
-  loadWeather();
-  setInterval(loadWeather, CONFIG.weatherRefreshMinutes * 60 * 1000);
-  $("weatherRefresh").addEventListener("click", loadWeather);
+  // ─────────────────────────────────────────────────────────────
+  // 시작
+  // ─────────────────────────────────────────────────────────────
+  const registry = {};
+  function register(id, mod) { registry[id] = mod; }
 
-  // ③ 증시: 저장된 값을 먼저 보여주고, 새 값 요청
-  renderMarkets(store.get("marketCache", {}));
-  loadMarkets();
-  setInterval(loadMarkets, CONFIG.marketRefreshMinutes * 60 * 1000);
-  $("marketRefresh").addEventListener("click", loadMarkets);
+  function start() {
+    Store.migrate();
+    initTheme();
+    decorateCards();
+    applyLayout();
+    tickHeader();
+    setInterval(tickHeader, 1000);
 
-  // ④ 할 일
-  initTodos();
+    $("#settingsBtn").addEventListener("click", openSettings);
+    $("#modalClose").addEventListener("click", closeModal);
+    $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeModal(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#modal").classList.contains("hidden")) closeModal(); });
 
-  // ⑤ 영어
-  initEnglish();
+    // 각 위젯 실행 — 하나가 오류 나도 나머지는 계속 동작
+    Object.keys(WIDGETS).forEach((id) => {
+      const c = card(id);
+      const body = c && c.querySelector(".card-body");
+      if (!registry[id]) {
+        if (body) body.innerHTML = '<p class="empty">이 위젯 파일을 불러오지 못했습니다.</p>';
+        return;
+      }
+      try {
+        registry[id].init();
+      } catch (err) {
+        console.error(id + " 위젯 오류:", err);
+        if (body) body.prepend(h("p", { class: "status err", text: "위젯 오류: " + err.message }));
+      }
+    });
+    renderHeroDdays();
+    on("calendar-changed", renderHeroDdays);
 
-  // 자정이 지나면 영어 단어를 새로 뽑기 위해 날짜가 바뀌었는지 1분마다 확인
-  let today = dateKey();
-  setInterval(() => {
-    if (dateKey() !== today) {
-      today = dateKey();
-      spokenToday = store.get("spoken." + today, []);
-      renderWords();
-      renderPhrases();
-      updateEnglishStats();
-    }
-  }, 60 * 1000);
-}
+    // 화면을 오래 꺼 두었다가 다시 보면 위젯들에 알림 (데이터 새로고침용)
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") emit("resume");
+    });
+  }
+  window.addEventListener("DOMContentLoaded", start);
 
-start();
+  return {
+    h, $, $$, safeUrl, fmtNum, uid, pad,
+    parts, today, keyOf, addDays, diffDays, weekday, weekStart, addMonths, isoWeek,
+    fmtDate, fmtTime, fmtDateTime, relTime, WEEK_KO,
+    on, emit, fetchRelay, fetchWithTimeout, isLocalHost,
+    openModal, closeModal, toast, ask, register,
+    getDdays: null, // calendar.js가 채움
+  };
+})();

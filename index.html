@@ -3,127 +3,153 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1f2d55" />
   <title>나의 대시보드</title>
-  <!-- Pretendard 폰트 (CDN) -->
+  <!-- Pretendard 폰트 (CDN). 불러오지 못하면 style.css의 시스템 폰트로 자동 대체 -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <link rel="stylesheet" href="style.css" />
-  <!-- 화면이 깜빡이지 않도록, 저장된 테마를 가장 먼저 적용 -->
+  <!-- 화면 깜빡임 방지: 저장된 테마(라이트/다크/시스템)를 가장 먼저 적용 -->
   <script>
-    const savedTheme = localStorage.getItem("dash.theme");
-    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    document.documentElement.dataset.theme = savedTheme || (prefersDark ? "dark" : "light");
+    (function () {
+      var pref = "system";
+      try {
+        var raw = localStorage.getItem("dash.theme");
+        if (raw) pref = raw.charAt(0) === '"' ? JSON.parse(raw) : raw; // 1.0/2.0 저장 형식 모두 지원
+      } catch (e) {}
+      var dark = pref === "dark" || (pref === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+    })();
   </script>
 </head>
 <body>
-  <!-- ── 상단 바: 제목 + 설정·테마 버튼 ── -->
-  <header class="topbar">
-    <h1 class="logo">My Dashboard</h1>
-    <div class="topbar-actions">
-      <button id="settingsBtn" class="icon-btn" title="위젯 설정">⚙️</button>
-      <button id="themeBtn" class="icon-btn" title="다크/라이트 모드 전환">🌙</button>
+
+  <!-- ══ 상단 헤더: 인사말 · 날짜 · 주차 · D-Day · 시계 · 버튼 ══ -->
+  <header class="hero">
+    <div class="hero-text">
+      <p id="greeting" class="greeting">안녕하세요</p>
+      <h1 id="todayText" class="today-text">----년 --월 --일</h1>
+      <div id="heroDdays" class="hero-ddays"></div>
+    </div>
+    <div class="hero-side">
+      <div id="clock" class="clock" aria-live="off">--:--:--</div>
+      <div class="hero-actions">
+        <button id="themeBtn" class="icon-btn" type="button" title="테마 변경">◐</button>
+        <button id="settingsBtn" class="icon-btn" type="button" title="설정">⚙</button>
+      </div>
     </div>
   </header>
 
-  <!-- ── 위젯 설정 창 (순서 변경·숨기기) ── -->
-  <div id="settingsPanel" class="settings-panel hidden">
-    <div class="settings-head">
-      <strong>위젯 설정</strong>
-      <button id="settingsClose" class="icon-btn small" title="닫기">✕</button>
-    </div>
-    <p class="muted small">체크를 끄면 숨겨지고, ▲▼로 순서를 바꿉니다.</p>
-    <ul id="settingsList" class="settings-list"></ul>
-    <button id="settingsReset" class="text-btn">기본값으로 되돌리기</button>
-  </div>
-
+  <!-- ══ 위젯 카드 영역 (순서·접기·숨기기는 script.js가 관리) ══ -->
   <main id="grid" class="grid">
 
-    <!-- ① 날짜·시간 -->
-    <section class="card" data-widget="clock">
-      <p id="greeting" class="greeting">안녕하세요</p>
-      <div id="clockTime" class="clock-time">--:--:--</div>
-      <p id="clockDate" class="clock-date">----년 --월 --일</p>
-    </section>
-
     <!-- ② 날씨 -->
-    <section class="card" data-widget="weather">
-      <div class="card-head">
-        <h2>날씨 · <span id="weatherCity"></span></h2>
-        <button id="weatherRefresh" class="icon-btn small" title="새로고침">↻</button>
-      </div>
-      <div id="weatherBody" class="weather-body">
-        <p class="muted">날씨를 불러오는 중…</p>
-      </div>
+    <section class="card" data-widget="weather" data-cat="weather">
+      <header class="card-head">
+        <h2><span class="cat-dot"></span>날씨 <small id="weatherCity" class="head-sub"></small></h2>
+        <div class="card-tools">
+          <button id="weatherLocBtn" class="tool-btn" type="button" title="지역 변경">지역</button>
+          <button id="weatherRefresh" class="tool-btn" type="button" title="새로고침">↻</button>
+        </div>
+      </header>
+      <div class="card-body" id="weatherBody"><p class="muted">날씨를 불러오는 중…</p></div>
     </section>
 
-    <!-- ③ 증시 -->
-    <section class="card" data-widget="market">
-      <div class="card-head">
-        <h2>주요 증시</h2>
-        <button id="marketRefresh" class="icon-btn small" title="새로고침">↻</button>
-      </div>
-      <div id="marketBody" class="market-body"></div>
-      <p id="marketStatus" class="muted small status-line"></p>
+    <!-- ③ 증시 (넓은 카드) -->
+    <section class="card wide" data-widget="market" data-cat="finance">
+      <header class="card-head">
+        <h2><span class="cat-dot"></span>미국·한국 증시</h2>
+        <div class="card-tools">
+          <button id="marketBriefBtn" class="tool-btn" type="button" title="상세 브리핑">브리핑</button>
+          <button id="marketAddBtn" class="tool-btn" type="button" title="관심 종목 추가">+ 종목</button>
+          <button id="marketRefresh" class="tool-btn" type="button" title="새로고침">↻</button>
+        </div>
+      </header>
+      <div class="card-body" id="marketBody"><p class="muted">시세를 불러오는 중…</p></div>
+    </section>
+
+    <!-- ⑤ 뉴스 -->
+    <section class="card" data-widget="news" data-cat="news">
+      <header class="card-head">
+        <h2><span class="cat-dot"></span>뉴스</h2>
+        <div class="card-tools">
+          <button id="newsAddBtn" class="tool-btn" type="button" title="뉴스 직접 등록">+ 등록</button>
+          <button id="newsRefresh" class="tool-btn" type="button" title="새로고침">↻</button>
+        </div>
+      </header>
+      <div class="card-body" id="newsBody"><p class="muted">뉴스를 불러오는 중…</p></div>
     </section>
 
     <!-- ④ 할 일 -->
-    <section class="card" data-widget="todo">
-      <div class="card-head">
-        <h2>할 일</h2>
-        <span id="todoPercent" class="badge">0%</span>
-      </div>
-      <div class="progress"><div id="todoBar" class="progress-bar"></div></div>
-
-      <!-- 입력창 -->
-      <form id="todoForm" class="todo-form">
-        <select id="todoCategory" title="카테고리">
-          <option value="업무">업무</option>
-          <option value="개인">개인</option>
-        </select>
-        <input id="todoInput" type="text" placeholder="할 일을 입력하고 Enter" maxlength="100" />
-        <button type="submit" class="btn">추가</button>
-      </form>
-
-      <!-- 카테고리 필터 -->
-      <div id="todoFilters" class="chips">
-        <button class="chip active" data-filter="전체">전체</button>
-        <button class="chip" data-filter="업무">업무</button>
-        <button class="chip" data-filter="개인">개인</button>
-      </div>
-
-      <ul id="todoList" class="todo-list"></ul>
+    <section class="card" data-widget="todo" data-cat="work">
+      <header class="card-head">
+        <h2><span class="cat-dot"></span>할 일 <small id="todoSummary" class="head-sub"></small></h2>
+      </header>
+      <div class="card-body" id="todoBody"></div>
     </section>
 
-    <!-- ⑤ 영어 학습 (넓은 카드) -->
-    <section class="card wide" data-widget="english">
-      <div class="card-head">
-        <h2>오늘의 영어</h2>
-        <div class="eng-stats">
-          <span class="badge" title="연속 학습일">🔥 <b id="streakDays">0</b>일 연속</span>
-          <span class="badge" title="외운 단어 누적">📚 누적 <b id="learnedCount">0</b>단어</span>
+    <!-- ⑦ 일정·D-Day (넓은 카드) -->
+    <section class="card wide" data-widget="calendar" data-cat="schedule">
+      <header class="card-head">
+        <h2><span class="cat-dot"></span>일정 · D-Day</h2>
+        <div class="card-tools">
+          <button id="calAddBtn" class="tool-btn" type="button" title="일정 추가">+ 일정</button>
         </div>
-      </div>
+      </header>
+      <div class="card-body" id="calendarBody"></div>
+    </section>
 
-      <!-- 탭: 오늘의 단어 / 회화 / 복습 목록 -->
-      <div class="tabs">
-        <button class="tab active" data-tab="words">오늘의 단어</button>
-        <button class="tab" data-tab="phrases">오늘의 회화</button>
-        <button class="tab" data-tab="review">복습 목록 <span id="reviewCount" class="count"></span></button>
-      </div>
+    <!-- ⑧ 건강·운동 -->
+    <section class="card wide" data-widget="health" data-cat="health">
+      <header class="card-head">
+        <h2><span class="cat-dot"></span>건강 · 운동</h2>
+        <div class="card-tools">
+          <button id="healthAddBtn" class="tool-btn" type="button" title="운동 기록 추가">+ 기록</button>
+        </div>
+      </header>
+      <div class="card-body" id="healthBody"></div>
+    </section>
 
-      <div id="tab-words" class="tab-panel"></div>
-      <div id="tab-phrases" class="tab-panel hidden"></div>
-      <div id="tab-review" class="tab-panel hidden"></div>
+    <!-- ⑥ 영어 학습 (넓은 카드) -->
+    <section class="card full" data-widget="english" data-cat="english">
+      <header class="card-head">
+        <h2><span class="cat-dot"></span>오늘의 영어 <small id="englishStats" class="head-sub"></small></h2>
+      </header>
+      <div class="card-body" id="englishBody"></div>
     </section>
 
   </main>
 
-  <footer class="footer muted small">
-    날씨: Open-Meteo · 증시: Yahoo Finance (지연 시세일 수 있음)
+  <footer class="footer">
+    날씨·미세먼지: Open-Meteo · 증시: Yahoo Finance(지연 시세) · 뉴스: 각 언론사 RSS(제목·링크만 표시)
+    <br />할 일·일정·운동·영어 기록은 이 기기의 브라우저에만 저장됩니다 (설정 → 백업으로 옮기기)
   </footer>
 
-  <!-- 스크립트: 설정 → 단어 데이터 → 메인 순서로 불러옴 -->
+  <!-- 공용 팝업 창 (설정·브리핑·입력 양식 등에 사용) -->
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="modalTitle"></h3>
+        <button id="modalClose" class="icon-btn small" type="button" title="닫기">✕</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- 짧은 알림 메시지 -->
+  <div id="toast" class="toast" role="status"></div>
+
+  <!-- 스크립트: 설정 → 저장소 → 데이터 → 공통 기능 → 각 위젯 순서 -->
   <script src="config.js"></script>
+  <script src="storage.js"></script>
   <script src="words.js"></script>
+  <script src="conversations.js"></script>
   <script src="script.js"></script>
+  <script src="weather.js"></script>
+  <script src="market.js"></script>
+  <script src="news.js"></script>
+  <script src="todo.js"></script>
+  <script src="calendar.js"></script>
+  <script src="health.js"></script>
+  <script src="english.js"></script>
 </body>
 </html>
