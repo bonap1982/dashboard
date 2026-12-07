@@ -1,6 +1,6 @@
 // =====================================================================
 // words.js — 영어 학습 데이터
-// 단어(WORDS)를 마음대로 추가·수정해도 됩니다. (회화·실전 문제는 conversations.js)
+// 업무 단어(WORDS)와 일상 단어(DAILY_WORDS)를 마음대로 추가·수정해도 됩니다. (회화·실전 문제는 conversations.js)
 // 형식만 지키면 됩니다: { word, ipa, meaning, example, exampleKo, level }
 // level 은 "초급" / "중급" / "고급" 중 하나로 써 주세요.
 // =====================================================================
@@ -113,4 +113,80 @@ const WORDS = [
   { word: "outlook", ipa: "/ˈaʊtlʊk/", meaning: "전망", example: "The outlook for the steel industry is improving.", exampleKo: "철강 산업의 전망이 나아지고 있습니다.", level: "초급" },
   { word: "headwind", ipa: "/ˈhedwɪnd/", meaning: "역풍, 불리한 요인", example: "High interest rates are a headwind for growth stocks.", exampleKo: "고금리는 성장주에 불리한 요인입니다.", level: "고급" },
   { word: "momentum", ipa: "/moʊˈmentəm/", meaning: "추진력, 상승(하락) 흐름", example: "The project is gaining momentum after the approval.", exampleKo: "승인 이후 프로젝트에 탄력이 붙고 있습니다.", level: "중급" },
+];
+
+// ── 일상 회화 단어 (오늘의 단어 중 일상 몫은 이 목록에서 고름. 업무 단어 수는 config.js의 english.businessWords) ──
+const DAILY_WORDS = [
+  // 일상·감정
+  { word: "awesome", ipa: "/ˈɔːsəm/", meaning: "정말 멋진, 최고의", example: "The view from the hotel was awesome.", exampleKo: "호텔에서 본 경치가 정말 멋졌어요.", level: "초급" },
+  { word: "exhausted", ipa: "/ɪɡˈzɔːstɪd/", meaning: "기진맥진한, 몹시 지친", example: "I'm exhausted after the long flight.", exampleKo: "오랜 비행 끝에 완전히 지쳤어요.", level: "중급" },
+  { word: "starving", ipa: "/ˈstɑːrvɪŋ/", meaning: "몹시 배고픈", example: "Let's eat something. I'm starving.", exampleKo: "뭐 좀 먹어요. 배고파 죽겠어요.", level: "초급" },
+  { word: "thrilled", ipa: "/θrɪld/", meaning: "몹시 기쁜, 신난", example: "The kids were thrilled to see the dolphins.", exampleKo: "아이들이 돌고래를 보고 엄청 신났어요.", level: "중급" },
+  { word: "annoying", ipa: "/əˈnɔɪɪŋ/", meaning: "짜증 나는, 성가신", example: "The noise from upstairs is really annoying.", exampleKo: "위층 소음이 정말 짜증 나요.", level: "초급" },
+  { word: "embarrassed", ipa: "/ɪmˈbærəst/", meaning: "당황한, 창피한", example: "I was embarrassed when I forgot his name.", exampleKo: "그의 이름을 잊어버려서 창피했어요.", level: "중급" },
+  { word: "relieved", ipa: "/rɪˈliːvd/", meaning: "안심한, 다행인", example: "I'm relieved that everyone arrived safely.", exampleKo: "모두 무사히 도착해서 안심이에요.", level: "중급" },
+  { word: "nervous", ipa: "/ˈnɜːrvəs/", meaning: "긴장한, 불안한", example: "I always get nervous before a presentation.", exampleKo: "저는 발표 전에 항상 긴장해요.", level: "초급" },
+  { word: "grateful", ipa: "/ˈɡreɪtfl/", meaning: "고마워하는, 감사하는", example: "I'm grateful for your help.", exampleKo: "도와주셔서 고마워요.", level: "중급" },
+  { word: "cozy", ipa: "/ˈkoʊzi/", meaning: "아늑한, 포근한", example: "This café is small but really cozy.", exampleKo: "이 카페는 작지만 정말 아늑해요.", level: "초급" },
+  // 식당·카페·음식
+  { word: "bill", ipa: "/bɪl/", meaning: "계산서, 청구서", example: "Let's split the bill.", exampleKo: "계산은 나눠서 해요.", level: "초급" },
+  { word: "takeout", ipa: "/ˈteɪkaʊt/", meaning: "포장 음식, 테이크아웃", example: "Let's just get takeout tonight.", exampleKo: "오늘 밤은 그냥 포장해 먹어요.", level: "초급" },
+  { word: "leftovers", ipa: "/ˈleftoʊvərz/", meaning: "남은 음식", example: "We had leftovers for lunch.", exampleKo: "점심으로 남은 음식을 먹었어요.", level: "중급" },
+  { word: "spicy", ipa: "/ˈspaɪsi/", meaning: "매운", example: "Is this soup too spicy for the kids?", exampleKo: "이 국 아이들한테 너무 맵나요?", level: "초급" },
+  { word: "refill", ipa: "/ˈriːfɪl/", meaning: "리필, 다시 채움", example: "Can I get a refill on my coffee?", exampleKo: "커피 리필해 주실 수 있나요?", level: "초급" },
+  { word: "tip", ipa: "/tɪp/", meaning: "팁, 봉사료", example: "Is the tip included in the bill?", exampleKo: "계산서에 팁이 포함되어 있나요?", level: "초급" },
+  { word: "craving", ipa: "/ˈkreɪvɪŋ/", meaning: "(특정 음식이) 몹시 당김", example: "I have a craving for fried chicken.", exampleKo: "치킨이 너무 먹고 싶어요.", level: "중급" },
+  { word: "appetizer", ipa: "/ˈæpɪtaɪzər/", meaning: "전채 요리, 애피타이저", example: "Let's share a couple of appetizers.", exampleKo: "애피타이저 몇 개 같이 나눠 먹어요.", level: "중급" },
+  // 쇼핑
+  { word: "receipt", ipa: "/rɪˈsiːt/", meaning: "영수증", example: "Could I have the receipt, please?", exampleKo: "영수증 주시겠어요?", level: "초급" },
+  { word: "refund", ipa: "/ˈriːfʌnd/", meaning: "환불", example: "Can I get a refund if it doesn't fit?", exampleKo: "안 맞으면 환불받을 수 있나요?", level: "초급" },
+  { word: "bargain", ipa: "/ˈbɑːrɡən/", meaning: "싸게 산 물건, 흥정하다", example: "These shoes were a real bargain.", exampleKo: "이 신발 정말 싸게 샀어요.", level: "중급" },
+  { word: "fitting room", ipa: "/ˈfɪtɪŋ ruːm/", meaning: "탈의실", example: "Where is the fitting room?", exampleKo: "탈의실이 어디예요?", level: "초급" },
+  { word: "out of stock", ipa: "/aʊt əv stɑːk/", meaning: "품절된", example: "Sorry, that size is out of stock.", exampleKo: "죄송하지만 그 사이즈는 품절이에요.", level: "초급" },
+  { word: "affordable", ipa: "/əˈfɔːrdəbl/", meaning: "(가격이) 적당한, 저렴한", example: "The hotel is clean and affordable.", exampleKo: "그 호텔은 깨끗하고 가격도 적당해요.", level: "중급" },
+  // 여행·교통·숙소
+  { word: "passport", ipa: "/ˈpæspɔːrt/", meaning: "여권", example: "Make sure your passport is valid for six months.", exampleKo: "여권 유효기간이 6개월 이상 남았는지 꼭 확인하세요.", level: "초급" },
+  { word: "sightseeing", ipa: "/ˈsaɪtsiːɪŋ/", meaning: "관광", example: "We spent the whole day sightseeing.", exampleKo: "하루 종일 관광했어요.", level: "초급" },
+  { word: "souvenir", ipa: "/ˌsuːvəˈnɪr/", meaning: "기념품", example: "I bought some souvenirs for my coworkers.", exampleKo: "동료들 줄 기념품을 좀 샀어요.", level: "중급" },
+  { word: "luggage", ipa: "/ˈlʌɡɪdʒ/", meaning: "짐, 수하물", example: "How many pieces of luggage do you have?", exampleKo: "짐이 몇 개인가요?", level: "초급" },
+  { word: "boarding pass", ipa: "/ˈbɔːrdɪŋ pæs/", meaning: "탑승권", example: "Please show your boarding pass at the gate.", exampleKo: "탑승구에서 탑승권을 보여 주세요.", level: "초급" },
+  { word: "layover", ipa: "/ˈleɪoʊvər/", meaning: "(비행기) 경유 대기", example: "We have a two-hour layover in Hanoi.", exampleKo: "하노이에서 2시간 경유 대기가 있어요.", level: "중급" },
+  { word: "jet lag", ipa: "/ˈdʒet læɡ/", meaning: "시차 적응 피로", example: "I'm still suffering from jet lag.", exampleKo: "아직 시차 때문에 힘들어요.", level: "중급" },
+  { word: "check-in", ipa: "/ˈtʃek ɪn/", meaning: "체크인, 탑승 수속", example: "What time is check-in at the hotel?", exampleKo: "호텔 체크인은 몇 시예요?", level: "초급" },
+  { word: "amenities", ipa: "/əˈmenətiz/", meaning: "편의 시설", example: "The resort has great amenities for kids.", exampleKo: "그 리조트는 아이들 편의 시설이 잘 되어 있어요.", level: "고급" },
+  { word: "fare", ipa: "/fer/", meaning: "(교통) 요금", example: "How much is the taxi fare to the airport?", exampleKo: "공항까지 택시 요금이 얼마예요?", level: "중급" },
+  { word: "detour", ipa: "/ˈdiːtʊr/", meaning: "우회로, 돌아가는 길", example: "We took a detour because of the traffic.", exampleKo: "차가 막혀서 돌아서 갔어요.", level: "중급" },
+  { word: "rush hour", ipa: "/ˈrʌʃ aʊər/", meaning: "출퇴근 혼잡 시간", example: "Avoid the subway during rush hour.", exampleKo: "출퇴근 시간에는 지하철을 피하세요.", level: "초급" },
+  // 집·가족·생활
+  { word: "chores", ipa: "/tʃɔːrz/", meaning: "집안일", example: "We split the chores on weekends.", exampleKo: "주말에는 집안일을 나눠서 해요.", level: "중급" },
+  { word: "errand", ipa: "/ˈerənd/", meaning: "볼일, 심부름", example: "I have to run a few errands this afternoon.", exampleKo: "오늘 오후에 볼일 몇 가지 봐야 해요.", level: "중급" },
+  { word: "grocery", ipa: "/ˈɡroʊsəri/", meaning: "식료품(점)", example: "I need to stop by the grocery store.", exampleKo: "마트에 잠깐 들러야 해요.", level: "초급" },
+  { word: "neighbor", ipa: "/ˈneɪbər/", meaning: "이웃", example: "Our neighbors are very friendly.", exampleKo: "우리 이웃들은 정말 친절해요.", level: "초급" },
+  { word: "relatives", ipa: "/ˈrelətɪvz/", meaning: "친척", example: "We visit our relatives during the holidays.", exampleKo: "명절에는 친척들을 방문해요.", level: "초급" },
+  { word: "get together", ipa: "/ɡet təˈɡeðər/", meaning: "모이다, 모임", example: "Let's get together for dinner sometime.", exampleKo: "언제 저녁 한번 같이 해요.", level: "초급" },
+  { word: "catch up", ipa: "/kætʃ ʌp/", meaning: "(근황을) 이야기 나누다", example: "It was great to catch up with old friends.", exampleKo: "옛 친구들과 근황 이야기를 나눠서 좋았어요.", level: "중급" },
+  { word: "hang out", ipa: "/hæŋ aʊt/", meaning: "함께 놀다, 어울리다", example: "Do you want to hang out this weekend?", exampleKo: "이번 주말에 같이 놀래요?", level: "초급" },
+  // 건강·운동·취미
+  { word: "work out", ipa: "/wɜːrk aʊt/", meaning: "운동하다", example: "I work out at the gym before work.", exampleKo: "저는 출근 전에 헬스장에서 운동해요.", level: "초급" },
+  { word: "sore", ipa: "/sɔːr/", meaning: "(근육이) 쑤시는, 아픈", example: "My legs are sore from yesterday's run.", exampleKo: "어제 달리기 때문에 다리가 쑤셔요.", level: "중급" },
+  { word: "stretch", ipa: "/stretʃ/", meaning: "스트레칭하다, 늘이다", example: "Don't forget to stretch after your workout.", exampleKo: "운동 후에 스트레칭하는 거 잊지 마세요.", level: "초급" },
+  { word: "symptom", ipa: "/ˈsɪmptəm/", meaning: "증상", example: "What are your symptoms?", exampleKo: "어떤 증상이 있으세요?", level: "중급" },
+  { word: "prescription", ipa: "/prɪˈskrɪpʃn/", meaning: "처방전", example: "You need a prescription for this medicine.", exampleKo: "이 약은 처방전이 필요해요.", level: "중급" },
+  { word: "hobby", ipa: "/ˈhɑːbi/", meaning: "취미", example: "My hobby is hiking on weekends.", exampleKo: "제 취미는 주말 등산이에요.", level: "초급" },
+  { word: "binge-watch", ipa: "/ˈbɪndʒ wɑːtʃ/", meaning: "(드라마를) 몰아 보다", example: "I binge-watched the whole series last weekend.", exampleKo: "지난 주말에 그 시리즈를 몰아서 다 봤어요.", level: "중급" },
+  { word: "workout", ipa: "/ˈwɜːrkaʊt/", meaning: "운동(한 번의 운동)", example: "Today's workout was really tough.", exampleKo: "오늘 운동 정말 힘들었어요.", level: "초급" },
+  // 날씨·시간
+  { word: "chilly", ipa: "/ˈtʃɪli/", meaning: "쌀쌀한", example: "It's a bit chilly this morning.", exampleKo: "오늘 아침은 좀 쌀쌀하네요.", level: "초급" },
+  { word: "humid", ipa: "/ˈhjuːmɪd/", meaning: "습한, 후덥지근한", example: "It's hot and humid in Vietnam.", exampleKo: "베트남은 덥고 습해요.", level: "중급" },
+  { word: "drizzle", ipa: "/ˈdrɪzl/", meaning: "이슬비(가 내리다)", example: "It's just drizzling. We don't need an umbrella.", exampleKo: "이슬비 정도라 우산은 필요 없어요.", level: "중급" },
+  { word: "sunscreen", ipa: "/ˈsʌnskriːn/", meaning: "자외선 차단제", example: "Put on sunscreen before you go to the beach.", exampleKo: "해변에 가기 전에 선크림 바르세요.", level: "초급" },
+  // 자주 쓰는 표현 단어
+  { word: "actually", ipa: "/ˈæktʃuəli/", meaning: "사실은, 실은", example: "Actually, I've never been there.", exampleKo: "사실 거기 한 번도 안 가 봤어요.", level: "초급" },
+  { word: "definitely", ipa: "/ˈdefɪnətli/", meaning: "분명히, 당연히", example: "We should definitely come back here.", exampleKo: "여기 꼭 다시 와야겠어요.", level: "초급" },
+  { word: "probably", ipa: "/ˈprɑːbəbli/", meaning: "아마도", example: "I'll probably be home by eight.", exampleKo: "아마 8시까지는 집에 갈 거예요.", level: "초급" },
+  { word: "anyway", ipa: "/ˈeniweɪ/", meaning: "어쨌든, 그건 그렇고", example: "Anyway, how was your trip?", exampleKo: "그건 그렇고, 여행은 어땠어요?", level: "초급" },
+  { word: "figure out", ipa: "/ˈfɪɡjər aʊt/", meaning: "알아내다, 해결하다", example: "I can't figure out how to use this app.", exampleKo: "이 앱 쓰는 법을 모르겠어요.", level: "중급" },
+  { word: "look forward to", ipa: "/lʊk ˈfɔːrwərd tuː/", meaning: "~을 기대하다", example: "I'm looking forward to our family trip.", exampleKo: "가족 여행이 정말 기대돼요.", level: "중급" },
+  { word: "run out of", ipa: "/rʌn aʊt əv/", meaning: "~이 다 떨어지다", example: "We've run out of milk.", exampleKo: "우유가 다 떨어졌어요.", level: "중급" },
+  { word: "show up", ipa: "/ʃoʊ ʌp/", meaning: "나타나다, 오다", example: "He showed up an hour late.", exampleKo: "그는 한 시간 늦게 나타났어요.", level: "중급" },
 ];

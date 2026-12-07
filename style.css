@@ -348,6 +348,8 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--navy); f
 .word { font-size: 1.15rem; font-weight: 800; }
 .ipa { color: var(--muted); font-size: 0.82rem; }
 .level { font-size: 0.68rem; padding: 1px 7px; border-radius: 99px; margin-left: auto; font-weight: 700; background: var(--card); }
+.biz-tag { font-size: 0.68rem; padding: 1px 7px; border-radius: 99px; margin-left: auto; font-weight: 700; background: var(--tint-ink); color: var(--card); }
+.biz-tag + .level { margin-left: 0; }
 .level.초급 { color: var(--ok); } .level.중급 { color: var(--warn); } .level.고급 { color: var(--err); }
 .meaning { font-weight: 700; margin: 6px 0 4px; }
 .example { font-size: 0.86rem; margin: 0; }

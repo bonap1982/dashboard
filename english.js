@@ -93,11 +93,15 @@
 
   function renderWords(body) {
     const grid = h("div", { class: "word-grid" });
-    pickToday(typeof WORDS !== "undefined" ? WORDS : [], E.wordsPerDay, 7).forEach((w) => {
+    // 일상 단어 위주: 업무 단어는 config의 businessWords 개수만큼 (기본: 일상 4 + 업무 1)
+    const nWorkW = Math.min(E.businessWords ?? 0, E.wordsPerDay);
+    const dailyW = pickToday(typeof DAILY_WORDS !== "undefined" ? DAILY_WORDS : [], E.wordsPerDay - nWorkW, 11);
+    const workW = nWorkW ? pickToday(typeof WORDS !== "undefined" ? WORDS : [], nWorkW, 7).map((x) => ({ ...x, biz: true })) : [];
+    [...dailyW, ...workW].forEach((w) => {
       const isLearned = learned.includes(w.word);
       const inReview = review.includes(w.word);
       grid.append(h("div", { class: "word-card" + (isLearned ? " learned" : "") },
-        h("div", { class: "word-top" }, h("span", { class: "word", text: w.word }), h("span", { class: "ipa", text: w.ipa }), h("span", { class: "level " + w.level, text: w.level })),
+        h("div", { class: "word-top" }, h("span", { class: "word", text: w.word }), h("span", { class: "ipa", text: w.ipa }), w.biz ? h("span", { class: "biz-tag", text: "업무" }) : null, h("span", { class: "level " + w.level, text: w.level })),
         h("p", { class: "meaning masked", text: w.meaning }),
         h("p", { class: "example", text: w.example }),
         h("p", { class: "example-ko masked", text: w.exampleKo }),
@@ -190,7 +194,7 @@
       return;
     }
     review.forEach((word) => {
-      const w = (typeof WORDS !== "undefined" ? WORDS : []).find((x) => x.word === word);
+      const w = [...(typeof DAILY_WORDS !== "undefined" ? DAILY_WORDS : []), ...(typeof WORDS !== "undefined" ? WORDS : [])].find((x) => x.word === word);
       if (!w) return;
       body.append(h("div", { class: "review-item" },
         h("span", { class: "word", text: w.word }),
