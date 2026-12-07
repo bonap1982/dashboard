@@ -27,6 +27,7 @@ ALLOWED_HOSTS = {
     "www.yna.co.kr",
     "news.google.com",
     "newsroom.posco.com",
+    "www.bing.com",
 }
 
 # 서버가 이 파일이 있는 폴더를 기준으로 파일을 찾도록 이동

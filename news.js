@@ -23,11 +23,14 @@
     return Array.from(doc.getElementsByTagName("item")).map((it) => {
       const get = (tag) => ((it.getElementsByTagName(tag)[0] || {}).textContent || "").trim();
       let title = get("title");
-      const source = get("source") || (isYna ? "연합뉴스" : feed.name);
+      const source = get("source") || get("News:Source") || (isYna ? "연합뉴스" : feed.name); // News:Source = Bing 뉴스의 언론사
       // 구글 뉴스 제목 끝의 " - 언론사" 제거 (출처는 따로 표시)
       if (title.endsWith(" - " + source)) title = title.slice(0, -(source.length + 3));
       const time = Date.parse(get("pubDate")) || Date.parse(get("dc:date")) || null;
-      return { title, link: App.safeUrl(get("link")), source, time, via: feed.name };
+      // Bing 뉴스 링크는 Bing을 거치는 주소 → 안에 들어 있는 원문 주소를 꺼냄
+      let link = get("link");
+      try { const u = new URL(link); if (u.hostname.endsWith("bing.com") && u.searchParams.get("url")) link = u.searchParams.get("url"); } catch {}
+      return { title, link: App.safeUrl(link), source, time, via: feed.name };
     }).filter((x) => x.title && x.link);
   }
 
@@ -42,7 +45,10 @@
         try {
           if (attempt) await new Promise((r) => setTimeout(r, 2000));
           const { text } = await App.fetchRelay(feed.url, 15000);
-          items.push(...parseFeed(text, feed));
+          let got = parseFeed(text, feed);
+          // 분류에 키워드(match)가 있으면 제목에 그 단어가 든 기사만 남김 (예: 포스코|POSCO)
+          if (cat.match) { const re = new RegExp(cat.match, "i"); got = got.filter((x) => re.test(x.title)); }
+          items.push(...got);
           ok = true;
         } catch (err) {
           console.warn("뉴스 피드 실패:", feed.name, err);

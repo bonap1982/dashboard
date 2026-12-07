@@ -89,8 +89,11 @@ const CONFIG = {
       },
       {
         id: "posco", title: "포스코",
+        match: "포스코|POSCO", // 제목에 이 단어가 들어간 기사만 표시
         feeds: [
-          { name: "구글 뉴스 '포스코'", url: "https://news.google.com/rss/search?q=%ED%8F%AC%EC%8A%A4%EC%BD%94&hl=ko&gl=KR&ceid=KR:ko" },
+          { name: "Bing 뉴스 '포스코'", url: "https://www.bing.com/news/search?q=%ED%8F%AC%EC%8A%A4%EC%BD%94&format=rss&setlang=ko-KR&cc=KR" },
+          { name: "구글 뉴스 '포스코'", url: "https://news.google.com/rss/search?q=%ED%8F%AC%EC%8A%A4%EC%BD%94%20OR%20POSCO&hl=ko&gl=KR&ceid=KR:ko" },
+          { name: "포스코 뉴스룸", url: "https://newsroom.posco.com/kr/feed/" },
         ],
         links: [
           { name: "포스코 뉴스룸", url: "https://newsroom.posco.com/kr/" },

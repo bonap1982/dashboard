@@ -21,6 +21,7 @@ const ALLOWED_HOSTS = [
   "www.yna.co.kr",
   "news.google.com",
   "newsroom.posco.com",
+  "www.bing.com",
 ];
 
 // 이 중계를 쓸 수 있는 내 대시보드 주소 (다른 사이트의 브라우저 요청은 거절)
