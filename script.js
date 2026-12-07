@@ -290,15 +290,17 @@ const App = (() => {
   // ─────────────────────────────────────────────────────────────
   // 4. 위젯 관리 (순서·접기·숨기기)
   // ─────────────────────────────────────────────────────────────
+  // 적힌 순서가 기본 배치: 1행 날씨·증시·뉴스 / 2행 할 일·영어·건강
   const WIDGETS = {
-    weather: "날씨", market: "증시", todo: "할 일",
-    news: "뉴스", health: "건강·운동", english: "영어 학습",
+    weather: "날씨", market: "증시", news: "뉴스",
+    todo: "할 일", english: "영어 학습", health: "건강·운동",
   };
+  const LAYOUT_V = 2; // 기본 배치를 바꿀 때 올림 → 예전에 저장된 순서 대신 새 기본 순서를 한 번 적용
   function getLayout() {
     const saved = Store.get("layout", null) || {};
-    const order = (saved.order || []).filter((id) => WIDGETS[id]);
+    const order = (saved.v === LAYOUT_V ? saved.order || [] : []).filter((id) => WIDGETS[id]);
     Object.keys(WIDGETS).forEach((id) => { if (!order.includes(id)) order.push(id); }); // 새 위젯 보충
-    return { order, hidden: saved.hidden || [], collapsed: saved.collapsed || [] };
+    return { v: LAYOUT_V, order, hidden: saved.hidden || [], collapsed: saved.collapsed || [] };
   }
   function saveLayout(layout) {
     Store.set("layout", layout);

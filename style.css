@@ -159,6 +159,13 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--navy); f
   .card.wide { grid-column: span 2; } /* 넓은 카드는 2칸 */
   .card.full { grid-column: 1 / -1; } /* 한 줄 전체 */
 }
+/* 넓은 PC: 4칸 고정 → 1행 날씨(1)·증시(2)·뉴스(1) / 2행 할 일(1)·영어(2)·건강(1) */
+@media (min-width: 1300px) {
+  .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .card.full[data-widget="english"] { grid-column: span 2; }
+  .grid { align-items: stretch; }        /* 같은 행 카드의 아래 끝을 맞춤 */
+  .grid > .card.collapsed { align-self: start; } /* 접은 카드는 제목 줄만 */
+}
 .card {
   background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
   box-shadow: var(--shadow); overflow: hidden;
@@ -214,7 +221,7 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--navy); f
 .loc-results button { text-align: left; }
 
 /* ── ③ 증시 ── */
-.mk-groups { display: grid; gap: 4px 26px; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+.mk-groups { display: grid; gap: 4px 26px; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); }
 .mk-col-title { margin: 2px 0 0; font-size: 0.92rem; font-weight: 800; color: var(--ink); }
 .mk-group-title { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.78rem; font-weight: 800; color: var(--tint-ink); margin: 12px 0 2px; }
 .mk-row {
