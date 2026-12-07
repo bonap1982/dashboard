@@ -178,6 +178,8 @@ const App = (() => {
           text = await res.text();
         }
         if (!text) throw new Error("빈 응답");
+        // 데이터(JSON·RSS) 대신 웹페이지가 오면 실패로 처리 (예: 회사 보안 차단 안내 페이지)
+        if (/^\s*<(!doctype html|html)/i.test(text)) throw new Error("차단 페이지 응답");
         return { text, via: r.name };
       } catch (err) {
         lastErr = err;

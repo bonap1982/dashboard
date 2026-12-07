@@ -16,7 +16,7 @@ const CONFIG = {
   // 증시·뉴스 사이트는 브라우저 직접 호출을 막아 두었기 때문에 중계가 필요합니다.
   // 순서: ① 내 PC의 server.py → ② 아래 proxyUrl(내 Cloudflare 중계, 선택) → ③ 무료 공용 중계
   // Cloudflare 중계를 만들었다면 주소를 넣으세요. 예: "https://my-proxy.아이디.workers.dev"
-  proxyUrl: "",
+  proxyUrl: "https://dash-proxy.bonap1982.workers.dev",
 
   // ── 날씨 ──────────────────────────────────────────────────
   // 날씨 카드의 "지역 변경" 버튼으로도 바꿀 수 있습니다 (그쪽 설정이 우선)
