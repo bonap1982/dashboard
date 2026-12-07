@@ -101,8 +101,10 @@
     const cat = CATS.find((c) => c.id === active) || CATS[0];
     const data = cache[cat.id] || {};
     const mine = manual().filter((m) => m.cat === cat.id).map((m) => ({ ...m, manual: true, time: Date.parse(m.date + "T09:00:00+09:00") }));
-    const list = [...mine, ...(data.items || []).slice(0, CONFIG.news.itemsPerCategory)]
-      .sort((a, b) => (b.time || 0) - (a.time || 0));
+    // 직접 등록한 뉴스 + 자동 수집 뉴스를 최신순으로 합쳐 최대 itemsPerCategory개(기본 5)만 표시
+    const list = [...mine, ...(data.items || [])]
+      .sort((a, b) => (b.time || 0) - (a.time || 0))
+      .slice(0, CONFIG.news.itemsPerCategory);
 
     const ul = h("ul", { class: "news-list" });
     if (!list.length) {

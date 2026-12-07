@@ -25,9 +25,11 @@
 
   <!-- ══ 상단 헤더: 인사말 · 날짜 · 주차 · D-Day · 시계 · 버튼 ══ -->
   <header class="hero">
-    <!-- 기념일 로고 (doodle.js가 기념일·명절에만 채움) -->
-    <div id="doodle" class="doodle hidden"></div>
+    <!-- 기념일 그림 배경 (doodle.js가 기념일·명절에만 채움) -->
+    <div id="doodle" class="doodle-bg hidden"></div>
     <div class="hero-text">
+      <!-- 기념일 이름 (누르면 설명) -->
+      <button id="doodleCaption" class="doodle-caption hidden" type="button"></button>
       <p id="greeting" class="greeting">안녕하세요</p>
       <h1 id="todayText" class="today-text">----년 --월 --일</h1>
       <div id="heroDdays" class="hero-ddays"></div>

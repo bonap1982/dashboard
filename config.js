@@ -60,7 +60,7 @@ const CONFIG = {
   // RSS(언론사가 공개하는 제목·링크 목록)만 사용합니다. 본문은 가져오지 않습니다.
   news: {
     refreshMinutes: 30,
-    itemsPerCategory: 8,
+    itemsPerCategory: 5, // 탭마다 보여줄 뉴스 최대 개수
     categories: [
       {
         id: "top", title: "국내외 주요뉴스",

@@ -412,29 +412,52 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--navy); f
   * { transition: none !important; animation: none !important; }
 }
 
-/* ── 기념일 로고 (doodle.js) ── */
-.hero-text { order: 0; }
-.doodle { order: 1; flex: 0 1 380px; min-width: 0; }
-.hero-side { order: 2; }
-.doodle-btn {
-  position: relative; display: block; width: 100%; height: 84px; padding: 0; overflow: hidden;
-  border: 1px solid var(--line); border-radius: 20px; background: var(--card); cursor: pointer;
-  box-shadow: var(--shadow); font: inherit; color: var(--navy); text-align: center;
+/* ── 기념일 배너 (doodle.js) : 기념일에는 상단이 화면 높이 50% 그림 배너로 바뀜 ── */
+.hero.has-doodle {
+  position: relative; overflow: hidden; isolation: isolate;
+  width: calc(100% - 48px); max-width: 1392px; margin: 16px auto 8px; padding: 24px; /* 아래 카드와 좌우 여백 맞춤 */
+  height: 50vh; min-height: 300px;
+  flex-direction: column; flex-wrap: nowrap; justify-content: center; align-items: center; gap: 6px;
+  text-align: center; border-radius: 28px; box-shadow: var(--shadow);
 }
-.doodle-btn:hover { transform: translateY(-1px); }
-.doodle-art, .doodle-art svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.doodle-text { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 0 70px; }
-.doodle-text b { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.02em; text-shadow: 0 0 6px var(--card), 0 0 2px var(--card); }
-.doodle-text span { font-size: 0.78rem; font-weight: 600; color: var(--muted); text-shadow: 0 0 4px var(--card); }
-.doodle-btn.on-dark { color: #fff; border-color: transparent; }
-.doodle-btn.on-dark .doodle-text b, .doodle-btn.on-dark .doodle-text span { color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.4); }
-/* 어두운 테마에서는 그림을 살짝 어둡게 해서 눈부심 방지 */
-[data-theme="dark"] .doodle-btn:not(.on-dark):not(.art-lights) .doodle-art { opacity: .35; }
-.dg-twinkle { animation: dgTwinkle 2s ease-in-out infinite; }
-.dg-float { animation: dgFloat 3s ease-in-out infinite; transform-box: fill-box; }
+.doodle-bg { position: absolute; inset: 0; z-index: -2; }
+.doodle-bg svg { width: 100%; height: 100%; display: block; }
+/* 가운데 글자가 잘 보이도록 은은한 빛 번짐 */
+.hero.has-doodle::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse 46% 58% at 50% 50%, rgba(255,255,255,.82), rgba(255,255,255,.45) 55%, transparent 80%);
+}
+.hero.has-doodle.doodle-dark::before { background: radial-gradient(ellipse 46% 58% at 50% 50%, rgba(8,12,30,.55), rgba(8,12,30,.25) 60%, transparent 85%); }
+[data-theme="dark"] .hero.has-doodle:not(.doodle-dark)::before { background: radial-gradient(ellipse 46% 58% at 50% 50%, rgba(15,20,35,.7), rgba(15,20,35,.3) 60%, transparent 85%); }
+[data-theme="dark"] .hero.has-doodle:not(.doodle-dark) { background: #1b2238; }
+[data-theme="dark"] .hero.has-doodle:not(.doodle-dark) .doodle-bg { opacity: .42; }
+.hero.has-doodle .hero-side { order: 1; flex-direction: column; gap: 0; width: auto; }
+.hero.has-doodle .hero-text { order: 2; display: flex; flex-direction: column; align-items: center; }
+.hero.has-doodle .clock { font-size: clamp(3rem, 9vw, 5.6rem); line-height: 1.05; }
+.hero.has-doodle .today-text { margin: 4px 0 10px; }
+.hero.has-doodle .hero-ddays { justify-content: center; }
+.hero.has-doodle .hero-actions { position: absolute; top: 14px; right: 14px; }
+.hero.has-doodle.doodle-dark .clock, .hero.has-doodle.doodle-dark .today-text,
+.hero.has-doodle.doodle-dark .greeting { color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,.45); }
+.doodle-caption {
+  order: -1; display: inline-flex; flex-direction: column; align-items: center; gap: 1px;
+  margin-bottom: 6px; padding: 6px 18px; border-radius: 999px; cursor: pointer; font: inherit;
+  border: 1px solid var(--line); background: color-mix(in srgb, var(--card) 85%, transparent); color: var(--navy);
+}
+.doodle-caption b { font-size: 1.1rem; font-weight: 800; letter-spacing: -0.02em; }
+.doodle-caption span { font-size: 0.78rem; color: var(--muted); font-weight: 600; }
+.doodle-caption:hover { transform: translateY(-1px); }
+.hero.has-doodle.doodle-dark .doodle-caption { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.25); color: #fff; }
+.hero.has-doodle.doodle-dark .doodle-caption span { color: #e6e9f5; }
+.dg-twinkle { animation: dgTwinkle 2.4s ease-in-out infinite; }
+.dg-float { animation: dgFloat 3.2s ease-in-out infinite; transform-box: fill-box; }
 @keyframes dgTwinkle { 50% { opacity: .35; } }
-@keyframes dgFloat { 50% { transform: translateY(-3px); } }
+@keyframes dgFloat { 50% { transform: translateY(-5px); } }
 @media (prefers-reduced-motion: reduce) { .dg-twinkle, .dg-float { animation: none; } }
+@media (max-width: 600px) {
+  .hero.has-doodle { width: calc(100% - 24px); margin: 10px auto 4px; padding: 18px 12px; border-radius: 22px; min-height: 340px; }
+  .hero.has-doodle .hero-side { width: auto; }
+}
 /* 설정 창: 개인 기념일 목록·추가 양식 */
 .check-row { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .doodle-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; }
@@ -442,9 +465,3 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--navy); f
 .doodle-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .doodle-form input[type="text"] { flex: 1 1 140px; }
 .doodle-form input[type="number"] { width: 130px; }
-@media (max-width: 600px) {
-  .doodle { flex: 1 1 100%; order: 3; }
-  .doodle-text { padding: 0 56px; }
-}
-/* 전구 로고는 위쪽에 전구가 있으니 글자를 조금 아래로 */
-.doodle-btn.art-lights .doodle-text { padding-top: 14px; }
