@@ -431,12 +431,12 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--navy); f
 [data-theme="dark"] .hero.has-doodle:not(.doodle-dark)::before { background: radial-gradient(ellipse 46% 58% at 50% 50%, rgba(15,20,35,.7), rgba(15,20,35,.3) 60%, transparent 85%); }
 [data-theme="dark"] .hero.has-doodle:not(.doodle-dark) { background: #1b2238; }
 [data-theme="dark"] .hero.has-doodle:not(.doodle-dark) .doodle-bg { opacity: .42; }
-/* 배너 안에서는 묶음을 풀고 항목 순서를 직접 지정: 인사말 → 날짜 → 시계 → 기념일 이름 → D-Day */
+/* 배너 안에서는 묶음을 풀고 항목 순서를 직접 지정: 날짜 → 시계 → 기념일 이름 → 인사말·주차 → D-Day */
 .hero.has-doodle .hero-side, .hero.has-doodle .hero-text { display: contents; }
-.hero.has-doodle .greeting { order: 1; }
-.hero.has-doodle .today-text { order: 2; }
-.hero.has-doodle .clock { order: 3; }
-.hero.has-doodle .doodle-caption { order: 4; margin: 8px 0 4px; }
+.hero.has-doodle .today-text { order: 1; }
+.hero.has-doodle .clock { order: 2; }
+.hero.has-doodle .doodle-caption { order: 3; margin: 8px 0 6px; }
+.hero.has-doodle .greeting { order: 4; }
 .hero.has-doodle .clock { font-size: clamp(3rem, 9vw, 5.6rem); line-height: 1.05; }
 .hero.has-doodle .today-text { margin: 0; }
 .hero.has-doodle .hero-ddays { order: 5; justify-content: center; }
