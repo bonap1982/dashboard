@@ -461,6 +461,9 @@ const App = (() => {
         h("button", { class: "btn", type: "button", text: "백업 파일로 복원", onclick: () => fileInput.click() }),
         fileInput)));
 
+    // 다른 파일이 추가한 설정 항목 (예: doodle.js의 기념일 로고)
+    (App.settingsExtras || []).forEach((make) => { try { wrap.append(make()); } catch (e) { console.error(e); } });
+
     // 데이터 중계 상태
     wrap.append(h("div", { class: "set-section" },
       h("h4", { text: "증시·뉴스 데이터 경로" }),

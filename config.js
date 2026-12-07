@@ -35,47 +35,24 @@ const CONFIG = {
     closedRefreshMinutes: 60, // 모든 장이 닫혀 있을 때 갱신 주기 (분)
     groups: [
       {
-        id: "us", title: "미국 지수",
-        items: [
-          { name: "다우존스", symbol: "^DJI" },
-          { name: "S&P 500", symbol: "^GSPC" },
-          { name: "나스닥 종합", symbol: "^IXIC" },
-          { name: "필라델피아 반도체", symbol: "^SOX" },
-          { name: "러셀 2000", symbol: "^RUT" },
-        ],
-      },
-      {
         id: "kr", title: "한국 지수",
         items: [
           { name: "KOSPI", symbol: "^KS11" },
-          { name: "KOSDAQ", symbol: "^KQ11" },
         ],
       },
       {
-        id: "macro", title: "글로벌 경제지표",
+        id: "us", title: "미국 지수",
         items: [
-          { name: "원·달러 환율", symbol: "KRW=X", unit: "원" },
-          { name: "달러인덱스 DXY", symbol: "DX-Y.NYB" },
-          { name: "미국 2년물 금리", symbol: "2YY=F", unit: "%", digits: 3, note: "2년물 국채금리 선물 기준" },
-          { name: "미국 10년물 금리", symbol: "^TNX", unit: "%", digits: 3 },
-          { name: "VIX 변동성", symbol: "^VIX" },
-          { name: "WTI 유가", symbol: "CL=F", unit: "$", note: "근월물 선물" },
-          { name: "국제 금", symbol: "GC=F", unit: "$", note: "근월물 선물" },
+          { name: "S&P 500", symbol: "^GSPC" },
+          { name: "나스닥 종합", symbol: "^IXIC" },
+          { name: "필라델피아 반도체", symbol: "^SOX" },
         ],
       },
-      {
-        id: "watch", title: "관심 종목",
-        items: [
-          { name: "삼성전자", symbol: "005930.KS", digits: 0, unit: "원" },
-          { name: "SK하이닉스", symbol: "000660.KS", digits: 0, unit: "원" },
-          { name: "테슬라", symbol: "TSLA", unit: "$" },
-          { name: "마이크론", symbol: "MU", unit: "$" },
-          { name: "엔비디아", symbol: "NVDA", unit: "$" },
-          { name: "SpaceX", symbol: "SPCX", unit: "$", note: "2026년 나스닥 상장 (SPCX)" },
-          { name: "S&P500 ETF", symbol: "SPY", unit: "$" },
-          { name: "나스닥100 ETF", symbol: "QQQ", unit: "$" },
-        ],
-      },
+      // 다른 항목을 다시 보고 싶으면 아래처럼 그룹을 추가하세요. (코드는 Yahoo Finance 기준)
+      //   지수: ^DJI(다우) ^RUT(러셀2000) ^KQ11(코스닥)
+      //   지표: KRW=X(원·달러, unit:"원") DX-Y.NYB(달러인덱스) ^TNX(미 10년물, unit:"%") ^VIX CL=F(WTI) GC=F(금)
+      //   관심 종목 그룹은 id를 "watch"로 하면 화면의 "+ 종목" 추가 기능이 켜집니다.
+      //   { id: "watch", title: "관심 종목", items: [ { name: "삼성전자", symbol: "005930.KS", digits: 0, unit: "원" } ] },
     ],
   },
 

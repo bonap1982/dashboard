@@ -356,7 +356,9 @@
       if (cache && cache.quotes) render(cache); // 저장된 값 먼저
       load();
       $("#marketRefresh").addEventListener("click", load);
-      $("#marketAddBtn").addEventListener("click", openAdd);
+      // 관심 종목(watch) 그룹이 있을 때만 "+ 종목" 버튼 표시
+      if (CONFIG.market.groups.some((g) => g.id === "watch")) $("#marketAddBtn").addEventListener("click", openAdd);
+      else $("#marketAddBtn").classList.add("hidden");
       $("#marketBriefBtn").addEventListener("click", openBriefing);
       App.on("resume", () => {
         const c = Store.get("cache.market", null);

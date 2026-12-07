@@ -25,6 +25,8 @@
 
   <!-- ══ 상단 헤더: 인사말 · 날짜 · 주차 · D-Day · 시계 · 버튼 ══ -->
   <header class="hero">
+    <!-- 기념일 로고 (doodle.js가 기념일·명절에만 채움) -->
+    <div id="doodle" class="doodle hidden"></div>
     <div class="hero-text">
       <p id="greeting" class="greeting">안녕하세요</p>
       <h1 id="todayText" class="today-text">----년 --월 --일</h1>
@@ -55,7 +57,7 @@
     </section>
 
     <!-- ③ 증시 (넓은 카드) -->
-    <section class="card wide" data-widget="market" data-cat="finance">
+    <section class="card" data-widget="market" data-cat="finance">
       <header class="card-head">
         <h2><span class="cat-dot"></span>미국·한국 증시</h2>
         <div class="card-tools">
@@ -99,7 +101,7 @@
     </section>
 
     <!-- ⑧ 건강·운동 -->
-    <section class="card wide" data-widget="health" data-cat="health">
+    <section class="card" data-widget="health" data-cat="health">
       <header class="card-head">
         <h2><span class="cat-dot"></span>건강 · 운동</h2>
         <div class="card-tools">
@@ -110,7 +112,7 @@
     </section>
 
     <!-- ⑥ 영어 학습 (넓은 카드) -->
-    <section class="card full" data-widget="english" data-cat="english">
+    <section class="card wide" data-widget="english" data-cat="english">
       <header class="card-head">
         <h2><span class="cat-dot"></span>오늘의 영어 <small id="englishStats" class="head-sub"></small></h2>
       </header>
@@ -120,7 +122,7 @@
   </main>
 
   <footer class="footer">
-    날씨·미세먼지: Open-Meteo · 증시: Yahoo Finance(지연 시세) · 뉴스: 각 언론사 RSS(제목·링크만 표시)
+    날씨: Open-Meteo · 증시: Yahoo Finance(지연 시세) · 뉴스: 각 언론사 RSS(제목·링크만 표시)
     <br />할 일·일정·운동·영어 기록은 이 기기의 브라우저에만 저장됩니다 (설정 → 백업으로 옮기기)
   </footer>
 
@@ -151,5 +153,6 @@
   <script src="calendar.js"></script>
   <script src="health.js"></script>
   <script src="english.js"></script>
+  <script src="doodle.js"></script>
 </body>
 </html>
