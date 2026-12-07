@@ -9,7 +9,7 @@
 
 (() => {
   const { h } = App;
-  const KEYS = ["todos", "doodle.personal"];      // 동기화할 저장 항목
+  const KEYS = ["todos", "doodle.personal", "ddays", "links"];      // 동기화할 저장 항목
   const TOMB_DAYS = 60;                           // 지운 기록 보관 기간
   const rawSet = Store.set.bind(Store);           // 동기화 표시 없이 저장할 때 쓰는 원래 저장 함수
   let timer = null, busy = false, again = false;
@@ -155,7 +155,7 @@
     const onUpd = () => { if (status.isConnected) status.textContent = statusText(); };
     App.on("sync-status", onUpd);
     return h("div", { class: "set-section" },
-      h("h4", { text: "기기 간 동기화 (할 일·기념일)" }), status,
+      h("h4", { text: "기기 간 동기화 (할 일·기념일·D-Day·링크)" }), status,
       h("div", { class: "doodle-form" },
         CONFIG.proxyUrl ? null : url, pw, save));
   }

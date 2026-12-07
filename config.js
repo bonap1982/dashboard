@@ -47,6 +47,7 @@ const CONFIG = {
         items: [
           { name: "S&P 500", symbol: "^GSPC" },
           { name: "나스닥 종합", symbol: "^IXIC" },
+          { name: "나스닥100 선물", symbol: "NQ=F" },
           { name: "필라델피아 반도체", symbol: "^SOX" },
         ],
       },
@@ -62,6 +63,12 @@ const CONFIG = {
         items: [
           { name: "마이크론", symbol: "MU", unit: "$" },
           { name: "팔란티어", symbol: "PLTR", unit: "$" },
+        ],
+      },
+      {
+        id: "crypto", title: "가상자산 (24시간)", col: "주요 종목",
+        items: [
+          { name: "비트코인", symbol: "BTC-USD", digits: 0, unit: "$" },
         ],
       },
       {

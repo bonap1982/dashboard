@@ -276,7 +276,7 @@ const App = (() => {
       renderHeroDdays();
     }
   }
-  // 헤더의 D-Day 표시 (calendar.js가 App.getDdays 를 채워 줌)
+  // 헤더의 D-Day 표시 (extras.js가 App.getDdays 를 채워 줌)
   function renderHeroDdays() {
     const box = $("#heroDdays");
     box.innerHTML = "";
@@ -553,6 +553,6 @@ const App = (() => {
     fmtDate, fmtTime, fmtDateTime, relTime, WEEK_KO,
     on, emit, fetchRelay, fetchWithTimeout, isLocalHost, serverUrl,
     openModal, closeModal, toast, ask, register,
-    getDdays: null, // calendar.js가 채움
+    getDdays: null, // extras.js가 채움
   };
 })();
