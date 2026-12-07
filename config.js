@@ -34,18 +34,34 @@ const CONFIG = {
     refreshMinutes: 5,        // 장이 열려 있을 때 갱신 주기 (분)
     closedRefreshMinutes: 60, // 모든 장이 닫혀 있을 때 갱신 주기 (분)
     groups: [
+      // col: 화면에서 놓일 칸 ("지수" = 왼쪽, "종목" = 오른쪽)
+      // rep: 장 상태(정규장·휴장 등)를 판단할 대표 지수
       {
-        id: "kr", title: "한국 지수",
+        id: "kr", title: "한국 지수", col: "주요 지수", rep: "^KS11",
         items: [
           { name: "KOSPI", symbol: "^KS11" },
         ],
       },
       {
-        id: "us", title: "미국 지수",
+        id: "us", title: "미국 지수", col: "주요 지수", rep: "^GSPC",
         items: [
           { name: "S&P 500", symbol: "^GSPC" },
           { name: "나스닥 종합", symbol: "^IXIC" },
           { name: "필라델피아 반도체", symbol: "^SOX" },
+        ],
+      },
+      {
+        id: "stk-kr", title: "한국 종목", col: "주요 종목", rep: "^KS11",
+        items: [
+          { name: "삼성전자", symbol: "005930.KS", digits: 0, unit: "원" },
+          { name: "SK하이닉스", symbol: "000660.KS", digits: 0, unit: "원" },
+        ],
+      },
+      {
+        id: "stk-us", title: "미국 종목", col: "주요 종목", rep: "^GSPC",
+        items: [
+          { name: "마이크론", symbol: "MU", unit: "$" },
+          { name: "팔란티어", symbol: "PLTR", unit: "$" },
         ],
       },
       // 다른 항목을 다시 보고 싶으면 아래처럼 그룹을 추가하세요. (코드는 Yahoo Finance 기준)

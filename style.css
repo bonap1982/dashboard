@@ -214,7 +214,8 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--navy); f
 .loc-results button { text-align: left; }
 
 /* ── ③ 증시 ── */
-.mk-groups { display: grid; gap: 4px 22px; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+.mk-groups { display: grid; gap: 4px 26px; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+.mk-col-title { margin: 2px 0 0; font-size: 0.92rem; font-weight: 800; color: var(--ink); }
 .mk-group-title { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.78rem; font-weight: 800; color: var(--tint-ink); margin: 12px 0 2px; }
 .mk-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; align-items: center;

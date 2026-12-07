@@ -1,5 +1,5 @@
 // =====================================================================
-// market.js — ③ 미국·한국 증시 위젯
+// market.js — ③ 주요 증시 위젯 (주요 지수 + 주요 종목)
 // 데이터: Yahoo Finance 비공식 일괄 조회(spark) — 한 번에 여러 종목
 //   · 브라우저 직접 호출이 막혀 있어 App.fetchRelay(중계)를 거칩니다.
 //   · 확인할 수 없는 수치는 만들지 않습니다. 실패하면 마지막 성공 값 + 시각을 표시.
@@ -172,11 +172,20 @@
     const body = $("#marketBody");
     body.innerHTML = "";
     const wrap = h("div", { class: "mk-groups" });
+    const cols = new Map(); // 칸 이름 → 칸 상자 (주요 지수 | 주요 종목)
+    const colOf = (g) => {
+      const name = g.col || "";
+      if (!cols.has(name)) {
+        const c = h("div", { class: "mk-col" }, name ? h("h3", { class: "mk-col-title", text: name }) : null);
+        cols.set(name, c); wrap.append(c);
+      }
+      return cols.get(name);
+    };
 
     groups().forEach((g) => {
       const box = h("div");
-      // 그룹 제목 + 대표 지수의 장 상태 (미국: S&P500, 한국: KOSPI)
-      const repSym = g.id === "us" ? "^GSPC" : g.id === "kr" ? "^KS11" : null;
+      // 그룹 제목 + 대표 지수의 장 상태 (config의 rep, 없으면 미국: S&P500, 한국: KOSPI)
+      const repSym = g.rep || (g.id === "us" ? "^GSPC" : g.id === "kr" ? "^KS11" : null);
       const rep = repSym && cache.quotes[repSym];
       const st = rep ? stateOf(rep) : null;
       box.append(h("div", { class: "mk-group-title" }, h("span", { text: g.title }),
@@ -205,7 +214,7 @@
         }
         box.append(row);
       });
-      wrap.append(box);
+      colOf(g).append(box);
     });
     body.append(wrap);
 
