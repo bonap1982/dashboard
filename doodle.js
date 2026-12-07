@@ -389,6 +389,27 @@
     return sec;
   }
 
+  // ── 달력(gcal.js)에서 쓰도록: 그날의 공휴일 이름, 개인 기념일 ──
+  App.holidayName = (k) => {
+    const { m, d } = mdOf(k);
+    const p = App.addDays(k, -1), n = App.addDays(k, 1);
+    if (m === 1 && d === 1) return "신정";
+    if (isLunar(k, 1, 1)) return "설날";
+    if (isLunar(n, 1, 1) || isLunar(p, 1, 1)) return "설 연휴";
+    if (m === 3 && d === 1) return "삼일절";
+    if (m === 5 && d === 5) return "어린이날";
+    if (isLunar(k, 4, 8)) return "부처님오신날";
+    if (m === 6 && d === 6) return "현충일";
+    if (m === 8 && d === 15) return "광복절";
+    if (isLunar(k, 8, 15)) return "추석";
+    if (isLunar(n, 8, 15) || isLunar(p, 8, 15)) return "추석 연휴";
+    if (m === 10 && d === 3) return "개천절";
+    if (m === 10 && d === 9) return "한글날";
+    if (m === 12 && d === 25) return "크리스마스";
+    return "";
+  };
+  App.anniversaryOn = (k) => { const x = personalOf(k); return x ? x.title : ""; };
+
   // ── 시작 ──
   App.settingsExtras = [...(App.settingsExtras || []), settingsSection];
   window.addEventListener("DOMContentLoaded", () => {

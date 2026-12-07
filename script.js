@@ -286,7 +286,7 @@ const App = (() => {
   // 4. 위젯 관리 (순서·접기·숨기기)
   // ─────────────────────────────────────────────────────────────
   const WIDGETS = {
-    weather: "날씨", market: "증시", todo: "할 일", calendar: "일정·D-Day",
+    weather: "날씨", market: "증시", todo: "할 일",
     news: "뉴스", health: "건강·운동", english: "영어 학습",
   };
   function getLayout() {

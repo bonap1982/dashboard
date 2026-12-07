@@ -41,6 +41,8 @@
         <button id="settingsBtn" class="icon-btn" type="button" title="설정">⚙</button>
       </div>
     </div>
+    <!-- 상단 우측 미니 달력 + 구글 캘린더 일정 (gcal.js) -->
+    <div id="miniCal" class="mini-cal" aria-label="달력"></div>
   </header>
 
   <!-- ══ 위젯 카드 영역 (순서·접기·숨기기는 script.js가 관리) ══ -->
@@ -89,17 +91,6 @@
         <h2><span class="cat-dot"></span>할 일 <small id="todoSummary" class="head-sub"></small></h2>
       </header>
       <div class="card-body" id="todoBody"></div>
-    </section>
-
-    <!-- ⑦ 일정·D-Day (넓은 카드) -->
-    <section class="card wide" data-widget="calendar" data-cat="schedule">
-      <header class="card-head">
-        <h2><span class="cat-dot"></span>일정 · D-Day</h2>
-        <div class="card-tools">
-          <button id="calAddBtn" class="tool-btn" type="button" title="일정 추가">+ 일정</button>
-        </div>
-      </header>
-      <div class="card-body" id="calendarBody"></div>
     </section>
 
     <!-- ⑧ 건강·운동 -->
@@ -152,9 +143,9 @@
   <script src="market.js"></script>
   <script src="news.js"></script>
   <script src="todo.js"></script>
-  <script src="calendar.js"></script>
   <script src="health.js"></script>
   <script src="english.js"></script>
   <script src="doodle.js"></script>
+  <script src="gcal.js"></script>
 </body>
 </html>
