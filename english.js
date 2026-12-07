@@ -122,7 +122,11 @@
   function renderPhrases(body) {
     const spoken = Store.get(spokenKey(), []);
     const list = h("div", { class: "phrase-list" });
-    pickToday(typeof PHRASES !== "undefined" ? PHRASES : [], E.phrasesPerDay, 3).forEach((p) => {
+    // 일상 회화 위주: 업무 문장은 config의 businessPhrases 개수만큼만 섞음 (기본 0)
+    const nWork = Math.min(E.businessPhrases || 0, E.phrasesPerDay);
+    const daily = pickToday(typeof DAILY_PHRASES !== "undefined" ? DAILY_PHRASES : [], E.phrasesPerDay - nWork, 5);
+    const work = nWork ? pickToday(typeof PHRASES !== "undefined" ? PHRASES : [], nWork, 3) : [];
+    [...daily, ...work].forEach((p) => {
       const done = spoken.includes(p.en);
       list.append(h("div", { class: "phrase-card" },
         h("div", { class: "phrase-sit", text: "# " + p.situation }),

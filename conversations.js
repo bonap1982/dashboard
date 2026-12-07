@@ -4,6 +4,7 @@
 // =====================================================================
 
 // ── 오늘의 회화 문장 ───────────────────────────────────────────
+// ── 업무 회화 (기본으로는 안 나옴. config.js의 english.businessPhrases 로 섞을 수 있음) ──
 // 형식: { situation(상황), en(영어), ko(한글 해석) }
 const PHRASES = [
   { situation: "회의", en: "Let's get started. The first item on the agenda is the schedule.", ko: "시작하겠습니다. 첫 번째 안건은 일정입니다." },
@@ -46,6 +47,71 @@ const PHRASES = [
   { situation: "투자", en: "The market rallied after the inflation data came in lower than expected.", ko: "물가 지표가 예상보다 낮게 나오자 시장이 반등했습니다." },
   { situation: "운동", en: "I try to work out four times a week and go for a run on weekends.", ko: "일주일에 네 번 운동하고 주말에는 달리기를 하려고 합니다." },
   { situation: "일상", en: "Let's grab lunch together sometime this week.", ko: "이번 주 중에 같이 점심 한번 해요." },
+];
+
+// ── 일상 회화 (오늘의 회화는 이 목록에서 고름. 업무 문장을 섞으려면 config.js의 english.businessPhrases) ──
+// 형식: { situation(상황), en(영어), ko(한글 해석) }
+const DAILY_PHRASES = [
+  { situation: "인사·안부", en: "Long time no see! How have you been?", ko: "오랜만이에요! 그동안 어떻게 지냈어요?" },
+  { situation: "인사·안부", en: "I've been busy, but I can't complain.", ko: "바빴지만 그럭저럭 잘 지내요." },
+  { situation: "인사·안부", en: "How was your weekend?", ko: "주말 잘 보냈어요?" },
+  { situation: "인사·안부", en: "It was nice talking to you. Let's keep in touch.", ko: "이야기 즐거웠어요. 계속 연락하고 지내요." },
+  { situation: "인사·안부", en: "Say hello to your family for me.", ko: "가족분들께 안부 전해 주세요." },
+  { situation: "날씨", en: "It's freezing today. Make sure you bundle up.", ko: "오늘 엄청 추워요. 옷 단단히 껴입으세요." },
+  { situation: "날씨", en: "It looks like it's going to rain. Don't forget your umbrella.", ko: "비가 올 것 같아요. 우산 챙기는 거 잊지 마세요." },
+  { situation: "날씨", en: "What a beautiful day! Let's go for a walk.", ko: "날씨 정말 좋네요! 산책하러 가요." },
+  { situation: "식당", en: "Do you have a table for two?", ko: "두 명 자리 있나요?" },
+  { situation: "식당", en: "What do you recommend here?", ko: "여기서 뭘 추천하시나요?" },
+  { situation: "식당", en: "Could we get the check, please?", ko: "계산서 좀 주시겠어요?" },
+  { situation: "식당", en: "Can I get this to go?", ko: "이거 포장해 갈 수 있을까요?" },
+  { situation: "식당", en: "I'm allergic to peanuts. Does this dish have any?", ko: "땅콩 알레르기가 있어요. 이 요리에 들어가나요?" },
+  { situation: "식당", en: "This is on me today.", ko: "오늘은 제가 살게요." },
+  { situation: "카페", en: "Can I get an iced Americano, please?", ko: "아이스 아메리카노 한 잔 주세요." },
+  { situation: "카페", en: "For here or to go?", ko: "드시고 가세요, 가져가세요?" },
+  { situation: "카페", en: "Could I have it with less ice?", ko: "얼음 조금만 넣어 주시겠어요?" },
+  { situation: "쇼핑", en: "I'm just looking, thanks.", ko: "그냥 둘러보는 중이에요, 감사합니다." },
+  { situation: "쇼핑", en: "Do you have this in a larger size?", ko: "이거 더 큰 사이즈 있나요?" },
+  { situation: "쇼핑", en: "Can I try this on?", ko: "이거 입어 봐도 될까요?" },
+  { situation: "쇼핑", en: "Is this on sale?", ko: "이거 할인 중인가요?" },
+  { situation: "쇼핑", en: "I'd like to return this. Here's the receipt.", ko: "이거 반품하고 싶어요. 여기 영수증이요." },
+  { situation: "여행", en: "Could you take a picture of us?", ko: "저희 사진 좀 찍어 주시겠어요?" },
+  { situation: "여행", en: "How do I get to the beach from here?", ko: "여기서 해변까지 어떻게 가나요?" },
+  { situation: "여행", en: "Is it within walking distance?", ko: "걸어서 갈 수 있는 거리인가요?" },
+  { situation: "여행", en: "What time does it open?", ko: "몇 시에 문을 여나요?" },
+  { situation: "여행", en: "Can you recommend a good place to eat around here?", ko: "이 근처에 맛집 추천해 주실 수 있어요?" },
+  { situation: "여행", en: "We'd like to book a tour for tomorrow morning.", ko: "내일 아침 투어를 예약하고 싶어요." },
+  { situation: "공항", en: "I'd like a window seat, please.", ko: "창가 자리로 부탁드려요." },
+  { situation: "공항", en: "How many bags can I check in?", ko: "짐은 몇 개까지 부칠 수 있나요?" },
+  { situation: "공항", en: "My luggage didn't come out. Where should I report it?", ko: "제 짐이 안 나왔어요. 어디에 신고해야 하나요?" },
+  { situation: "호텔", en: "I have a reservation under the name Kim.", ko: "김(Kim) 이름으로 예약했어요." },
+  { situation: "호텔", en: "Could we get a late checkout?", ko: "체크아웃을 늦게 할 수 있을까요?" },
+  { situation: "호텔", en: "The air conditioner in our room isn't working.", ko: "저희 방 에어컨이 작동하지 않아요." },
+  { situation: "호텔", en: "Could you keep our bags until this afternoon?", ko: "오후까지 짐을 맡아 주실 수 있나요?" },
+  { situation: "교통", en: "Could you take me to this address, please?", ko: "이 주소로 가 주시겠어요?" },
+  { situation: "교통", en: "How long will it take to get there?", ko: "거기까지 얼마나 걸려요?" },
+  { situation: "교통", en: "Which stop should I get off at?", ko: "어느 정류장에서 내려야 하나요?" },
+  { situation: "가족", en: "The kids are so excited about the trip.", ko: "아이들이 여행 때문에 엄청 들떠 있어요." },
+  { situation: "가족", en: "Let's have dinner together this weekend.", ko: "이번 주말에 다 같이 저녁 먹어요." },
+  { situation: "가족", en: "Mom, take your time. There's no rush.", ko: "엄마, 천천히 하세요. 서두를 필요 없어요." },
+  { situation: "가족", en: "Happy birthday! I hope all your wishes come true.", ko: "생일 축하해요! 바라는 일 모두 이루어지길 바라요." },
+  { situation: "약속", en: "Are you free this Saturday?", ko: "이번 토요일에 시간 있어요?" },
+  { situation: "약속", en: "Something came up. Can we reschedule?", ko: "일이 좀 생겼어요. 약속을 다시 잡을 수 있을까요?" },
+  { situation: "약속", en: "I'm running ten minutes late. Sorry!", ko: "10분 정도 늦을 것 같아요. 미안해요!" },
+  { situation: "약속", en: "Let's meet in front of the station at seven.", ko: "7시에 역 앞에서 만나요." },
+  { situation: "감정·반응", en: "That sounds great!", ko: "그거 좋네요!" },
+  { situation: "감정·반응", en: "I'm sorry to hear that.", ko: "그런 일이 있었다니 안타깝네요." },
+  { situation: "감정·반응", en: "No way! Are you serious?", ko: "말도 안 돼! 진짜예요?" },
+  { situation: "감정·반응", en: "Don't worry about it. It happens.", ko: "신경 쓰지 마세요. 그럴 수도 있죠." },
+  { situation: "감정·반응", en: "I couldn't agree more.", ko: "전적으로 동의해요." },
+  { situation: "부탁·감사", en: "Could you do me a favor?", ko: "부탁 하나 들어줄 수 있어요?" },
+  { situation: "부탁·감사", en: "Thanks a lot. I really appreciate it.", ko: "정말 고마워요. 진심으로 감사해요." },
+  { situation: "부탁·감사", en: "Sorry, could you say that again a little slower?", ko: "죄송한데, 조금만 천천히 다시 말해 주시겠어요?" },
+  { situation: "병원·약국", en: "I have a headache and a sore throat.", ko: "머리가 아프고 목이 따가워요." },
+  { situation: "병원·약국", en: "Do you have anything for an upset stomach?", ko: "배탈 났을 때 먹는 약 있나요?" },
+  { situation: "운동·취미", en: "I try to work out four times a week.", ko: "일주일에 네 번은 운동하려고 해요." },
+  { situation: "운동·취미", en: "What do you usually do in your free time?", ko: "시간 날 때 보통 뭐 하세요?" },
+  { situation: "운동·취미", en: "I went for a run along the river this morning.", ko: "오늘 아침에 강변을 따라 달렸어요." },
+  { situation: "운동·취미", en: "Have you seen any good movies lately?", ko: "요즘 재미있는 영화 본 거 있어요?" },
 ];
 
 // ── 실전 문제 (빈칸 채우기, 4지선다) ──────────────────────────

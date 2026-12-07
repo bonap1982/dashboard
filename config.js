@@ -142,6 +142,7 @@ const CONFIG = {
   english: {
     wordsPerDay: 5,
     phrasesPerDay: 3,
+    businessPhrases: 0, // 오늘의 회화 중 업무 회화 문장 수 (0이면 모두 일상 회화)
     quizPerDay: 3,
     speechRate: 0.9, // 발음 속도 (1이 보통)
   },
