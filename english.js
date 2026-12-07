@@ -1,7 +1,7 @@
 // =====================================================================
 // english.js — ⑥ 영어 일일 학습
 // · 오늘의 단어 5개 (words.js) — 발음 듣기, 외웠어요, 복습 목록
-// · 오늘의 회화 3문장 (conversations.js PHRASES) — 듣기, 따라 말하기 체크
+// · 오늘의 회화 4문장 (일상 3: DAILY_PHRASES + 업무 1: PHRASES) — 듣기, 따라 말하기 체크
 // · 오늘의 실전 문제 3개 (conversations.js QUIZ) — 4지선다, 해설, 정답률
 // · 연속 학습일(streak), 누적 학습 단어 수
 // 날짜(한국시간)를 기준으로 매일 다른 내용이 나오며, 전체를 한 바퀴 돌 때까지 겹치지 않습니다.
@@ -125,7 +125,9 @@
     // 일상 회화 위주: 업무 문장은 config의 businessPhrases 개수만큼만 섞음 (기본 0)
     const nWork = Math.min(E.businessPhrases || 0, E.phrasesPerDay);
     const daily = pickToday(typeof DAILY_PHRASES !== "undefined" ? DAILY_PHRASES : [], E.phrasesPerDay - nWork, 5);
-    const work = nWork ? pickToday(typeof PHRASES !== "undefined" ? PHRASES : [], nWork, 3) : [];
+    // 업무 회화 목록에 섞여 있던 일상·운동 문장은 빼고 고름
+    const workPool = (typeof PHRASES !== "undefined" ? PHRASES : []).filter((x) => !["일상", "운동"].includes(x.situation));
+    const work = nWork ? pickToday(workPool, nWork, 3).map((x) => ({ ...x, situation: "업무 · " + x.situation })) : [];
     [...daily, ...work].forEach((p) => {
       const done = spoken.includes(p.en);
       list.append(h("div", { class: "phrase-card" },

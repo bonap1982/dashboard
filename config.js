@@ -141,8 +141,8 @@ const CONFIG = {
   // ── 영어 학습 ──────────────────────────────────────────────
   english: {
     wordsPerDay: 5,
-    phrasesPerDay: 3,
-    businessPhrases: 0, // 오늘의 회화 중 업무 회화 문장 수 (0이면 모두 일상 회화)
+    phrasesPerDay: 4,
+    businessPhrases: 1, // 오늘의 회화 중 업무 회화 문장 수 (0이면 모두 일상 회화) → 일상 3 + 업무 1
     quizPerDay: 3,
     speechRate: 0.9, // 발음 속도 (1이 보통)
   },
