@@ -176,7 +176,7 @@
     const colOf = (g) => {
       const name = g.col || "";
       if (!cols.has(name)) {
-        const c = h("div", { class: "mk-col" }, name ? h("h3", { class: "mk-col-title", text: name }) : null);
+        const c = h("div", { class: "mk-col" + (name === "환율" ? " mk-col-fx" : "") }, name ? h("h3", { class: "mk-col-title", text: name }) : null);
         cols.set(name, c); wrap.append(c);
       }
       return cols.get(name);

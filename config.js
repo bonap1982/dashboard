@@ -64,6 +64,12 @@ const CONFIG = {
           { name: "팔란티어", symbol: "PLTR", unit: "$" },
         ],
       },
+      {
+        id: "fx", title: "원·달러 환율", col: "환율",
+        items: [
+          { name: "USD/KRW", symbol: "KRW=X", unit: "원", note: "1달러 기준" },
+        ],
+      },
       // 다른 항목을 다시 보고 싶으면 아래처럼 그룹을 추가하세요. (코드는 Yahoo Finance 기준)
       //   지수: ^DJI(다우) ^RUT(러셀2000) ^KQ11(코스닥)
       //   지표: KRW=X(원·달러, unit:"원") DX-Y.NYB(달러인덱스) ^TNX(미 10년물, unit:"%") ^VIX CL=F(WTI) GC=F(금)

@@ -223,6 +223,9 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--navy); f
 /* ── ③ 증시 ── */
 .mk-groups { display: grid; gap: 4px 26px; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); }
 .mk-col-title { margin: 2px 0 0; font-size: 0.92rem; font-weight: 800; color: var(--ink); }
+/* 환율 칸: 카드 아래 한 줄 전체 */
+.mk-col-fx { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 6px; }
+.mk-col-fx .mk-group-title { display: none; }
 .mk-group-title { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.78rem; font-weight: 800; color: var(--tint-ink); margin: 12px 0 2px; }
 .mk-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; align-items: center;
