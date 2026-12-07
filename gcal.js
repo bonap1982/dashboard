@@ -60,26 +60,44 @@
     });
   }
 
-  // 로그인 창을 띄워 토큰 받기 (버튼을 눌렀을 때만 실행 → 팝업 차단 방지)
-  async function signIn() {
+  // 로그인 도구 준비: 페이지를 열 때 미리 만들어 둠
+  // (휴대폰 브라우저는 버튼을 누른 "바로 그 순간"에 연 창만 허용하므로, 누른 뒤에 준비하면 창이 막힘)
+  let tokenFor = "";
+  async function prepare() {
+    const id = clientId();
+    if (!id || location.protocol === "file:") return false;
+    if (tokenClient && tokenFor === id) return true;
+    await loadGis();
+    tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: id, scope: SCOPE,
+      callback: (r) => {
+        if (r.error) { App.toast("구글 연결 실패: " + r.error); return; }
+        setToken(r.access_token, r.expires_in);
+        Store.set("gcal.connected", true);
+        sync();
+      },
+      error_callback: (e) => {
+        const why = e && e.type === "popup_failed_to_open" ? "로그인 창이 막혔습니다. 브라우저의 팝업 차단을 해제해 주세요"
+          : e && e.type === "popup_closed" ? "로그인 창이 닫혔습니다" : "구글 로그인이 취소되었습니다";
+        App.toast(why);
+      },
+    });
+    tokenFor = id;
+    return true;
+  }
+
+  // 로그인 창 열기 (버튼을 누르면 곧바로 실행)
+  function signIn() {
     if (!clientId()) { openSetup(); return; }
     if (location.protocol === "file:") { App.toast("구글 연동은 인터넷 주소나 내 PC 서버(localhost)에서만 됩니다"); return; }
-    try {
-      await loadGis();
-      tokenClient = google.accounts.oauth2.initTokenClient({
-        client_id: clientId(), scope: SCOPE,
-        callback: (r) => {
-          if (r.error) { App.toast("구글 연결 실패: " + r.error); return; }
-          setToken(r.access_token, r.expires_in);
-          Store.set("gcal.connected", true);
-          sync();
-        },
-        error_callback: (e) => App.toast("구글 로그인이 취소되었습니다" + (e && e.type ? ` (${e.type})` : "")),
-      });
-      tokenClient.requestAccessToken({ prompt: connected() ? "" : "consent" });
-    } catch (err) {
-      App.toast(err.message);
+    if (tokenClient && tokenFor === clientId()) {
+      tokenClient.requestAccessToken({ prompt: connected() ? "" : "consent" }); // 기다림 없이 바로 창 열기
+      return;
     }
+    // 아직 준비 전이면 준비 후 열기 (PC는 대부분 열림, 휴대폰은 한 번 더 눌러야 할 수 있음)
+    App.toast("구글 로그인 준비 중… 창이 안 뜨면 한 번 더 눌러 주세요");
+    prepare().then((ok) => ok && tokenClient.requestAccessToken({ prompt: connected() ? "" : "consent" }))
+      .catch((err) => App.toast(err.message));
   }
 
   // 일정 받아오기: 보고 있는 달 앞뒤 1달 (모든 '표시 중' 캘린더)
@@ -220,6 +238,7 @@
       const v = input.value.trim();
       if (v && !/^[\w.-]+\.apps\.googleusercontent\.com$/.test(v)) { App.toast("클라이언트 ID 형식이 아닙니다 (…apps.googleusercontent.com)"); return; }
       Store.set("gcal.clientId", v);
+      if (v) prepare().catch(() => {});
       App.toast(v ? "저장했습니다. 달력의 '구글 캘린더 연결'을 눌러 주세요" : "클라이언트 ID를 지웠습니다");
       render(); after && after();
     } });
@@ -246,6 +265,7 @@
   window.addEventListener("DOMContentLoaded", () => {
     try {
       render();
+      prepare().catch((e) => console.warn("구글 로그인 도구 준비 실패:", e));
       // 이 탭에서 아직 유효한 로그인이 있으면 조용히 최신 일정 받기 (팝업 없음)
       if (connected() && getToken()) sync();
     } catch (e) { console.error("달력 오류:", e); }
