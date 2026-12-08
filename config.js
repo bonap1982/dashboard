@@ -91,11 +91,16 @@ const CONFIG = {
     refreshMinutes: 30,
     itemsPerCategory: 5, // 탭마다 보여줄 뉴스 최대 개수
     categories: [
+      // 목적별 분류: 주요뉴스 = 정치·사회·국제 (경제 기사는 '경제·금융' 탭으로)
+      // exclude: 다른 탭에 이미 있는 기사는 이 탭에서 빼기 (중복 방지)
       {
-        id: "top", title: "국내외 주요뉴스",
+        id: "top", title: "주요뉴스", exclude: ["econ", "posco"],
         feeds: [
-          { name: "연합뉴스", url: "https://www.yna.co.kr/rss/news.xml" },
-          { name: "구글 뉴스", url: "https://news.google.com/rss?hl=ko&gl=KR&ceid=KR:ko" },
+          { name: "연합뉴스 정치", url: "https://www.yna.co.kr/rss/politics.xml" },
+          { name: "연합뉴스 사회", url: "https://www.yna.co.kr/rss/society.xml" },
+          { name: "연합뉴스 국제", url: "https://www.yna.co.kr/rss/international.xml" },
+          { name: "구글 뉴스 국내", url: "https://news.google.com/rss/headlines/section/topic/NATION?hl=ko&gl=KR&ceid=KR:ko" },
+          { name: "구글 뉴스 세계", url: "https://news.google.com/rss/headlines/section/topic/WORLD?hl=ko&gl=KR&ceid=KR:ko" },
         ],
         links: [
           { name: "네이버 뉴스", url: "https://news.naver.com/" },
@@ -104,7 +109,7 @@ const CONFIG = {
         ],
       },
       {
-        id: "econ", title: "경제·금융",
+        id: "econ", title: "경제·금융", exclude: ["posco"], // 경제·시장·금융 (포스코 기사는 '포스코' 탭으로)
         feeds: [
           { name: "연합뉴스 경제", url: "https://www.yna.co.kr/rss/economy.xml" },
           { name: "연합뉴스 마켓", url: "https://www.yna.co.kr/rss/market.xml" },

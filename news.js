@@ -107,8 +107,12 @@
     const cat = CATS.find((c) => c.id === active) || CATS[0];
     const data = cache[cat.id] || {};
     const mine = manual().filter((m) => m.cat === cat.id).map((m) => ({ ...m, manual: true, time: Date.parse(m.date + "T09:00:00+09:00") }));
+    // 다른 탭(exclude)에 이미 있는 기사는 빼기 — 제목 비교 (언론사 꼬리표 " - ○○" 와 공백 무시)
+    const norm = (t) => String(t || "").replace(/\s+-\s+[^-]+$/, "").replace(/[\s"'“”‘’…·.,]/g, "");
+    const other = new Set((cat.exclude || []).flatMap((id) => ((cache[id] || {}).items || []).map((x) => norm(x.title))));
+    const auto = (data.items || []).filter((x) => !other.has(norm(x.title)));
     // 직접 등록한 뉴스 + 자동 수집 뉴스를 최신순으로 합쳐 최대 itemsPerCategory개(기본 5)만 표시
-    const list = [...mine, ...(data.items || [])]
+    const list = [...mine, ...auto]
       .sort((a, b) => (b.time || 0) - (a.time || 0))
       .slice(0, CONFIG.news.itemsPerCategory);
 
@@ -138,7 +142,7 @@
       st.classList.add("err");
       st.textContent = `자동 수집 실패${data.time ? " · 마지막 성공 " + App.fmtDateTime(data.time) + " 목록 표시" : ""}. 아래 원문 사이트를 이용해 주세요.`;
     } else if (data.time) {
-      st.textContent = `업데이트 ${App.fmtDateTime(data.time)} · 출처: ${cat.feeds.map((f) => f.name).join(", ")}` +
+      st.textContent = `업데이트 ${App.fmtDateTime(data.time)} · 출처: ${[...new Set(cat.feeds.map((f) => f.name.split(" ")[0]))].join(", ")}` +
         (data.failed && data.failed.length ? ` (일부 실패: ${data.failed.join(", ")})` : "");
     }
     body.append(st);
