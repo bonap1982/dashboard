@@ -594,3 +594,43 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--navy); f
   .quick-links { padding: 10px 8px 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } /* 휴대폰: 옆으로 밀어서 */
   .quick-links .ql { flex: none; width: 68px; }
 }
+
+/* ── ⑨ 포트폴리오 (portfolio.js) ── */
+.pf-form { display: grid; grid-template-columns: 2fr 1fr 1.4fr auto; gap: 8px; margin-bottom: 12px; }
+.pf-form input { min-width: 0; }
+.pf-total { display: flex; flex-wrap: wrap; gap: 8px 28px; align-items: flex-end; padding: 10px 14px; border-radius: 14px; background: var(--soft, rgba(0,0,0,.03)); margin-bottom: 10px; }
+.pf-total div { display: flex; flex-direction: column; }
+.pf-total b { font-size: 1.15rem; }
+.pf-fx { margin-left: auto; }
+.pf-list { display: flex; flex-direction: column; }
+.pf-row { display: grid; grid-template-columns: minmax(130px, 1.3fr) 0.9fr 0.9fr 90px minmax(220px, 3fr) 32px; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.pf-name, .pf-num { display: flex; flex-direction: column; min-width: 0; }
+.pf-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-num { text-align: right; }
+.pf-weight { position: relative; height: 8px; border-radius: 4px; background: var(--line); }
+.pf-weight span { display: block; height: 100%; border-radius: 4px; background: var(--navy); }
+.pf-weight small { position: absolute; top: 10px; right: 0; font-size: 0.72rem; }
+.pf-sig { display: flex; gap: 8px; align-items: flex-start; font-size: 0.82rem; line-height: 1.4; }
+.pf-badge { flex: none; padding: 2px 8px; border-radius: 999px; font-weight: 800; font-size: 0.78rem; }
+.pf-sig.hold .pf-badge { background: #e3f5e8; color: #1f7a3a; }
+.pf-sig.warn .pf-badge { background: #fff1d6; color: #9a5b00; }
+.pf-sig.sell .pf-badge { background: #ffe1e1; color: #b42318; }
+[data-theme="dark"] .pf-sig.hold .pf-badge { background: #1d3a26; color: #8fe0a6; }
+[data-theme="dark"] .pf-sig.warn .pf-badge { background: #3d2f12; color: #ffcf7a; }
+[data-theme="dark"] .pf-sig.sell .pf-badge { background: #44201f; color: #ff9b94; }
+.pf-picks { margin-top: 16px; }
+.pf-pick-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 10px; margin-top: 8px; }
+.pf-pick { padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; font-size: 0.86rem; }
+.pf-pick-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.pf-pick-price { margin-left: auto; font-weight: 700; }
+.pf-pick ul { margin: 8px 0 6px; padding-left: 18px; }
+.pf-note { margin-top: 6px; }
+@media (max-width: 760px) {
+  .pf-form { grid-template-columns: 1fr 1fr; }
+  .pf-form input:first-child { grid-column: 1 / -1; }
+  .pf-row { grid-template-columns: minmax(0, 1fr) auto auto 28px; gap: 6px 10px; }
+  .pf-total b { font-size: 1rem; }
+  .pf-fx { margin-left: 0; }
+  .pf-weight { display: none; }
+  .pf-sig { grid-column: 1 / -1; grid-row: 2; }
+}
