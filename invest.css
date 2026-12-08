@@ -176,3 +176,41 @@
 .iv-hold { background: var(--soft); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
 .iv-hold-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 .iv-sticky { position: sticky; bottom: 0; background: var(--card); padding: 10px 0; border-top: 1px solid var(--line); margin-bottom: 0; }
+
+/* 종목별 현황: 대시보드와 같은 시세 표시 (현재가 · 전일 대비 · 장 상태) */
+.iv-pb { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 1px; line-height: 1.25; }
+.iv-pb small { font-size: 0.74rem; white-space: nowrap; }
+.iv-card b.up, .iv-table b.up, .iv-table small.up { color: var(--up); }
+.iv-card b.down, .iv-table b.down, .iv-table small.down { color: var(--down); }
+
+/* 종목 이름 버튼 (누르면 그래프) */
+.iv-name { all: unset; cursor: pointer; border-radius: 6px; padding: 1px 2px; margin: -1px -2px; }
+.iv-name b { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.iv-name:hover b, .iv-name:focus-visible b { color: var(--navy); text-decoration-color: currentColor; }
+.iv-name:focus-visible { outline: 2px solid var(--navy); }
+.iv-chart-ico { font-size: 0.8rem; }
+
+/* 그래프 창 */
+.iv-ranges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.iv-range { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 0.85rem; cursor: pointer; }
+.iv-range.on { background: var(--navy); border-color: var(--navy); color: #fff; }
+.iv-chart-area { min-height: 220px; }
+.iv-line-wrap { position: relative; }
+.iv-line { width: 100%; height: auto; display: block; touch-action: pan-y; }
+.iv-line .grid { stroke: var(--line); stroke-width: 1; }
+.iv-line .axis { fill: var(--muted); font-size: 11px; }
+.iv-line .price { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.iv-line .price.up { stroke: var(--up); }
+.iv-line .price.down { stroke: var(--down); }
+.iv-line .ref { stroke-width: 1.2; stroke-dasharray: 5 4; }
+.iv-line .ref.avg { stroke: var(--muted); }
+.iv-line .ref.stop { stroke: var(--bad); }
+.iv-line .reflabel { font-size: 11px; font-weight: 700; paint-order: stroke; stroke: var(--card); stroke-width: 3px; }
+.iv-line .reflabel.avg { fill: var(--muted); }
+.iv-line .reflabel.stop { fill: var(--bad); }
+.iv-line .cross { stroke: var(--muted); stroke-width: 1; }
+.iv-line .dot { stroke: var(--card); stroke-width: 2; }
+.iv-line .dot.up { fill: var(--up); }
+.iv-line .dot.down { fill: var(--down); }
+.iv-tip { position: absolute; top: 4px; transform: translateX(-50%); background: var(--ink); color: var(--card); font-size: 0.78rem; padding: 3px 8px; border-radius: 6px; white-space: nowrap; pointer-events: none; }
+.iv-prin { font-size: 1.05rem; }

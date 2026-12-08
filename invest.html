@@ -8,8 +8,8 @@
   <title>투자 규칙 점검</title>
   <!-- Pretendard 폰트 (CDN). 불러오지 못하면 시스템 폰트로 자동 대체 -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="style.css?v=261209b" />
-  <link rel="stylesheet" href="invest.css?v=261209b" />
+  <link rel="stylesheet" href="style.css?v=261209c" />
+  <link rel="stylesheet" href="invest.css?v=261209c" />
   <!-- 화면 깜빡임 방지: 대시보드와 같은 테마(라이트/다크/시스템)를 가장 먼저 적용 -->
   <script>
     (function () {
@@ -60,7 +60,7 @@
 
   <footer class="iv-foot muted small">
     본 대시보드는 개인 규칙 점검용이며 투자 자문이 아닙니다. 자동 주문 기능은 없습니다.<br />
-    시세: Yahoo Finance(지연 시세, 5분 캐시) · 기록은 이 브라우저와 내 동기화 서버에만 저장됩니다.
+    시세: Yahoo Finance(지연 시세, 장 중 1분·장 마감 5분마다 갱신) · 기록은 이 브라우저와 내 동기화 서버에만 저장됩니다.
   </footer>
 
   <!-- 공통 알림창·메시지 -->
@@ -76,11 +76,11 @@
   <div id="toast" class="toast" role="status"></div>
 
   <!-- 스크립트: 설정 → 저장소 → 공통 기능 → 동기화 → 판정 로직 → 화면 -->
-  <script src="config.js?v=261209b"></script>
-  <script src="storage.js?v=261209b"></script>
-  <script src="script.js?v=261209b"></script>
-  <script src="sync.js?v=261209b"></script>
-  <script src="invest-logic.js?v=261209b"></script>
-  <script src="invest.js?v=261209b"></script>
+  <script src="config.js?v=261209c"></script>
+  <script src="storage.js?v=261209c"></script>
+  <script src="script.js?v=261209c"></script>
+  <script src="sync.js?v=261209c"></script>
+  <script src="invest-logic.js?v=261209c"></script>
+  <script src="invest.js?v=261209c"></script>
 </body>
 </html>
