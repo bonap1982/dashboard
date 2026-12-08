@@ -165,56 +165,22 @@ t("준수율: 3건 중 2건 예 → 66.7%", () => {
   eq(c.n, 3); eq(c.yes, 2); eq(c.pct, 200 / 3);
 });
 
-// ── 자동 손절선 (평단 기준과 고점 기준 중 높은 쪽) ──
-const AC = { loss_pct: -8, loss_warn_pct: -5, trail_pct: -15, trail_warn_pct: -10, high_days: 60, rsi_hot: 70, take_profit_pct: 20 };
-const series = (arr) => arr.map((v, i) => ({ date: "2026-01-" + String(i + 1).padStart(2, "0"), close: v }));
-t("자동 손절: 손실 중이면 평단 기준", () => {
-  const a = L.autoStop(100, series([100, 98, 95, 90]), AC);
-  eq(a.violate, 92, "평단 -8%"); eq(a.warn, 95, "평단 -5%"); eq(a.basis, "avg");
-});
-t("자동 손절: 크게 오른 뒤면 고점 기준", () => {
-  const a = L.autoStop(100, series([100, 150, 200, 190]), AC);
-  eq(a.high, 200); eq(a.violate, 170, "고점 -15%"); eq(a.warn, 180, "고점 -10%"); eq(a.basis, "high");
-});
-t("자동 손절: 고점은 최근 N거래일만", () => {
-  const a = L.autoStop(100, series([300, 110, 105]), { ...AC, high_days: 2 });
-  eq(a.high, 110); eq(a.violate, 93.5, "최근 2일 고점 110 × 0.85");
-});
-t("자동 손절: 매수일을 적으면 그 전 고점은 제외", () => {
-  const a = L.autoStop(100, series([300, 250, 110, 105]), AC, "2026-01-03");
-  eq(a.high, 110, "매수일(1/3) 이후 고점"); eq(a.violate, 93.5, "max(평단 92, 110×0.85=93.5)");
-});
-t("자동 손절: 시세 이력이 없으면 평단 기준만", () => {
-  const a = L.autoStop(100, [], AC);
-  eq(a.violate, 92); eq(a.high, null);
-});
-// ── 지표 ──
-t("지표: RSI는 계속 오르면 100, 이동평균 계산", () => {
-  const up = series(Array.from({ length: 30 }, (_, i) => 100 + i));
-  const ind = L.indicators(up, 130);
-  eq(ind.rsi, 100); eq(ind.sma20, (111 + 130) / 2, "최근 20개 평균"); eq(ind.sma60, null, "60개 미만이면 없음");
-});
-// ── 트레이더 의견 ──
-const ind0 = { sma20: null, sma60: null, rsi: 50 };
-t("의견: 종가 위반이면 매도", () => {
-  eq(L.opinion({ status: { level: "violate" }, plPct: -10, price: 90, ind: ind0, cfg: AC }).action, "sell");
-});
-t("의견: 장중 이탈이면 종가 확인", () => {
-  eq(L.opinion({ status: { level: "caution" }, plPct: -7, price: 91, ind: ind0, cfg: AC }).action, "wait");
-});
-t("의견: 비중 상한 초과면 비중 축소", () => {
-  const o = L.opinion({ status: { level: "ok" }, plPct: 5, price: 105, ind: ind0, cfg: AC, overWeight: { level: "violate", sell: 1234567 } });
-  eq(o.action, "reduce"); eq(o.why.some((w) => w.includes("1,234,567원")), true, "줄일 금액 근거");
-});
-t("의견: 수익 20% 이상 + 과열이면 일부 익절", () => {
-  eq(L.opinion({ status: { level: "ok" }, plPct: 35, price: 135, ind: { sma20: 120, sma60: 110, rsi: 78 }, cfg: AC }).action, "trim");
-});
-t("의견: 상승 추세면 보유", () => {
-  const o = L.opinion({ status: { level: "ok" }, plPct: 8, price: 108, ind: { sma20: 105, sma60: 100, rsi: 60 }, cfg: AC });
-  eq(o.action, "hold"); eq(o.title, "보유");
-});
-t("의견: 하락 추세면 반등 시 축소", () => {
-  eq(L.opinion({ status: { level: "ok" }, plPct: -3, price: 97, ind: { sma20: 99, sma60: 102, rsi: 40 }, cfg: AC }).action, "reduce");
+// ── 대시보드·투자 페이지 공통 매도 시그널 ──
+const SC = { stopLossPct: -8, takeProfitPct: 20, trailingPct: 8, rsiHot: 70 };
+const P = (v) => String(Math.round(v));
+const Q = (o) => ({ price: 100, sma20: 95, sma60: 90, rsi: 55, high20: 100, ...o });
+t("시그널: 평단 -8% 이하면 손절", () => { const g = L.dashSignal(100, Q({ price: 92 }), SC, P); eq(g.lv, "sell"); eq(g.label, "손절"); eq(g.stop, 92); });
+t("시그널: 수익 중 하락 추세면 익절 검토", () => eq(L.dashSignal(80, Q({ price: 88, sma20: 92, sma60: 95 }), SC, P).label, "익절 검토"));
+t("시그널: 손실 중 하락 추세면 매도 검토", () => eq(L.dashSignal(100, Q({ price: 95, sma20: 97, sma60: 99 }), SC, P).label, "매도 검토"));
+t("시그널: +20% 이상에서 20일 고점 -8% 이탈이면 이익 지키기", () => { const g = L.dashSignal(100, Q({ price: 130, high20: 150, sma20: 125, sma60: 110 }), SC, P); eq(g.label, "이익 지키기"); eq(g.trail, 138); });
+t("시그널: +20% 이상 + RSI 과열이면 일부 익절", () => eq(L.dashSignal(100, Q({ price: 130, high20: 132, sma20: 120, sma60: 110, rsi: 75 }), SC, P).label, "일부 익절"));
+t("시그널: +20% 이상이면 익절 관리", () => eq(L.dashSignal(100, Q({ price: 130, high20: 132, sma20: 120, sma60: 110 }), SC, P).label, "익절 관리"));
+t("시그널: 20일선 아래면 주의", () => eq(L.dashSignal(100, Q({ price: 97, sma20: 98, sma60: 90 }), SC, P).label, "주의"));
+t("시그널: 그 밖에는 보유", () => eq(L.dashSignal(100, Q({ price: 105 }), SC, P).lv, "hold"));
+t("지표: 마지막 종가를 현재가로 맞추고 20개 미만이면 없음", () => {
+  eq(L.dashIndicators([1, 2, 3], 4), null);
+  const k = L.dashIndicators(Array.from({ length: 30 }, (_, i) => 100 + i), 200);
+  eq(k.high20, 200); eq(k.rsi, 100); eq(k.sma60, null);
 });
 
 // ── 결과 표시 ──

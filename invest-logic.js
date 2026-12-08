@@ -77,74 +77,58 @@ const InvestLogic = (() => {
     return { level: "ok", label: "정상" };
   }
 
-  // ── 3-1. 자동 손절선 (모든 종목에 같은 규칙) ──
-  //   손절선 = 평단 × (1 + loss_pct%)  과  최근 N일 최고 종가 × (1 + trail_pct%)  중 높은 쪽
-  //   경고선 = 평단 × (1 + loss_warn_pct%) 과  최근 N일 최고 종가 × (1 + trail_warn_pct%) 중 높은 쪽
-  //   → 손실 중이면 평단 기준, 많이 오른 뒤면 고점 기준(이익 지키기)이 자연스럽게 적용됨
-  //   since(선택, 매수일 YYYY-MM-DD): 적으면 그날 이후 종가에서만 고점을 찾음 (사기 전 고점은 제외)
-  function autoStop(avg, closes, cfg, since) {
-    const recent = (closes || []).filter((c) => !since || c.date >= since).slice(-(cfg.high_days || 60)).map((c) => c.close).filter((v) => typeof v === "number");
-    const high = recent.length ? Math.max(...recent) : null;
-    const pick = (a, b) => (a == null ? b : b == null ? a : Math.max(a, b));
-    const byAvg = avg > 0 && cfg.loss_pct != null ? avg * (1 + cfg.loss_pct / 100) : null;
-    const byHigh = high != null && cfg.trail_pct != null ? high * (1 + cfg.trail_pct / 100) : null;
-    const wAvg = avg > 0 && cfg.loss_warn_pct != null ? avg * (1 + cfg.loss_warn_pct / 100) : null;
-    const wHigh = high != null && cfg.trail_warn_pct != null ? high * (1 + cfg.trail_warn_pct / 100) : null;
-    const violate = pick(byAvg, byHigh);
+  // ── 3-1. 대시보드·투자 페이지 공통 매도 시그널 (두 화면이 같은 코드·같은 숫자를 씀) ──
+  //   숫자 기준은 config.js 의 portfolio (stopLossPct·takeProfitPct·trailingPct·rsiHot)
+
+  // 지표: 종가 배열의 마지막 값을 현재가로 맞춘 뒤 20·60일 이동평균, RSI(14), 20일 최고가, 60일 수익률
+  function dashIndicators(closes, price) {
+    const series = (closes || []).filter((c) => typeof c === "number");
+    if (typeof price !== "number" || series.length < 20) return null; // 데이터 부족
+    series[series.length - 1] = price;
+    const avg = (n) => (series.length >= n ? series.slice(-n).reduce((a, b) => a + b, 0) / n : null);
     return {
-      violate, warn: pick(wAvg, wHigh), high,
-      basis: violate == null ? null : violate === byHigh && byHigh !== byAvg ? "high" : "avg", // 어느 기준이 적용됐는지
+      price, sma20: avg(20), sma60: avg(60), rsi: rsi14(series, 14),
+      high20: Math.max(...series.slice(-20)),
+      ret60: series.length > 60 ? (price / series[series.length - 61] - 1) * 100 : null,
     };
   }
-
-  // ── 3-2. 기술 지표 (종가 배열 + 현재가) ──
-  const sma = (arr, n) => (arr.length >= n ? arr.slice(-n).reduce((a, b) => a + b, 0) / n : null);
-  function rsi(arr, n = 14) { // 와일더 방식 RSI
-    if (arr.length < n + 1) return null;
-    let g = 0, l = 0;
-    for (let i = 1; i <= n; i++) { const d = arr[i] - arr[i - 1]; if (d > 0) g += d; else l -= d; }
-    g /= n; l /= n;
-    for (let i = n + 1; i < arr.length; i++) { const d = arr[i] - arr[i - 1]; g = (g * (n - 1) + Math.max(d, 0)) / n; l = (l * (n - 1) + Math.max(-d, 0)) / n; }
-    return l === 0 ? 100 : 100 - 100 / (1 + g / l);
-  }
-  function indicators(closes, price) {
-    const arr = (closes || []).map((c) => c.close).filter((v) => typeof v === "number");
-    if (typeof price === "number" && (!arr.length || arr[arr.length - 1] !== price)) arr.push(price); // 오늘 현재가 포함
-    return { sma20: sma(arr, 20), sma60: sma(arr, 60), rsi: rsi(arr) };
+  // RSI(14) — 와일더 방식: 최근 상승폭 평균 ÷ 하락폭 평균 (0~100)
+  function rsi14(s, n) {
+    if (s.length <= n) return null;
+    let up = 0, dn = 0;
+    for (let i = 1; i <= n; i++) { const d = s[i] - s[i - 1]; if (d > 0) up += d; else dn -= d; }
+    up /= n; dn /= n;
+    for (let i = n + 1; i < s.length; i++) {
+      const d = s[i] - s[i - 1];
+      up = (up * (n - 1) + Math.max(d, 0)) / n;
+      dn = (dn * (n - 1) + Math.max(-d, 0)) / n;
+    }
+    return dn === 0 ? 100 : 100 - 100 / (1 + up / dn);
   }
 
-  // ── 3-3. 트레이더 의견 (규칙 판정 + 추세·과열·수익·비중을 보고 한 가지 행동 + 이유) ──
-  //   action: sell(매도) / reduce(비중 축소) / trim(일부 익절) / hold(보유) / wait(판정 보류)
-  function opinion(o) {
-    const { status, plPct, price, ind, cfg, overWeight } = o;
-    const why = [];
-    const trend = ind.sma20 != null && ind.sma60 != null && price != null
-      ? price > ind.sma20 && ind.sma20 > ind.sma60 ? "up" : price < ind.sma60 && ind.sma20 < ind.sma60 ? "down" : "side"
-      : null;
-    if (trend === "up") why.push("20일선이 60일선 위 · 상승 추세");
-    if (trend === "down") why.push("60일선 아래 · 하락 추세");
-    if (trend === "side") why.push("이동평균선 사이 · 방향 탐색");
-    const hot = ind.rsi != null && ind.rsi >= (cfg.rsi_hot || 70);
-    if (ind.rsi != null) why.push(`RSI ${Math.round(ind.rsi)}${hot ? " (과열)" : ind.rsi <= 30 ? " (과매도)" : ""}`);
-    if (overWeight) why.push(`비중 상한 초과${overWeight.sell ? ` · 약 ${Math.round(overWeight.sell).toLocaleString("ko-KR")}원 줄이기` : ""}`);
-
-    if (!status || status.level === "unknown") return { action: "wait", title: "판정 보류", text: "시세가 부족해 판단하지 않습니다.", why };
-    if (status.level === "violate") {
-      return { action: "sell", title: "매도 (규칙)", why,
-        text: plPct != null && plPct < (cfg.loss_pct || -8) * 2
-          ? "종가가 손절선 아래로 확정됐고 손실이 이미 큽니다. 규칙대로 정리하되, 한 번에 어렵다면 반등 때 나눠 줄이세요. 손절선을 내려 버티지 않습니다."
-          : "종가가 손절선 아래로 확정됐습니다. 규칙대로 다음 거래일에 정리합니다." };
-    }
-    if (status.level === "caution") return { action: "wait", title: "종가 확인", why, text: "장중에 손절선 아래로 내려왔습니다. 종가가 손절선 위에서 끝나는지 확인한 뒤 판단합니다." };
-    if (overWeight && overWeight.level === "violate") return { action: "reduce", title: "비중 축소", why, text: "비중이 상한을 넘었습니다. 초과분만큼 줄여 한 종목·한 테마에 쏠린 위험을 낮춥니다." };
-    if (status.level === "warn") return { action: "reduce", title: "비중 축소 검토", why, text: "종가가 경고선 아래입니다. 추가 매수는 멈추고, 손절선에 닿기 전에 일부를 줄일지 정해 둡니다." };
-    if (plPct != null && plPct >= (cfg.take_profit_pct || 20) && (hot || trend === "side" || trend === "down")) {
-      return { action: "trim", title: "일부 익절", why, text: `수익 ${plPct.toFixed(1)}% 구간에서 ${hot ? "과열 신호" : "추세 둔화"}가 보입니다. 3분의 1 정도 이익을 확정하고 나머지는 손절선(고점 기준)으로 지킵니다.` };
-    }
-    if (hot) return { action: "hold", title: "보유 · 추가 매수 자제", why, text: "단기 과열입니다. 새로 사지 말고 보유만 합니다." };
-    if (trend === "down") return { action: "reduce", title: "보유 · 반등 시 축소", why, text: "추세가 약합니다. 손절선은 그대로 지키고, 반등이 나오면 비중을 줄이는 쪽을 검토합니다." };
-    if (trend === "up") return { action: "hold", title: "보유", why, text: "추세가 살아 있습니다. 보유하고, 고점이 올라가면 손절선도 함께 올라갑니다." };
-    return { action: "hold", title: "보유", why, text: "뚜렷한 신호가 없습니다. 손절선을 지키며 보유합니다." };
+  // 시그널: lv = sell(매도) / warn(주의·익절) / hold(보유), label = 짧은 판정, why = 이유
+  //   P = 가격을 글자로 바꾸는 함수 (원·달러 표시)
+  function dashSignal(cost, q, C, P) {
+    const f1 = (v) => (Math.round(v * 10) / 10).toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    const pl = Math.round((q.price / cost - 1) * 10000) / 100; // 소수 둘째 자리 반올림 (-7.9999…%가 -8%를 놓치지 않게)
+    const stop = cost * (1 + C.stopLossPct / 100);          // 손절선
+    const trail = q.high20 * (1 - C.trailingPct / 100);      // 이익 지키기 선
+    const base = { pl, stop, trail };
+    if (pl <= C.stopLossPct)
+      return { ...base, lv: "sell", label: "손절", why: `매수가 대비 ${f1(pl)}%로 손절선(${C.stopLossPct}%)에 닿았습니다. 원칙대로 정리하고 다음 기회를 보세요.` };
+    if (q.sma60 && q.price < q.sma60 && q.sma20 < q.sma60 && pl > 0)
+      return { ...base, lv: "warn", label: "익절 검토", why: `수익 +${f1(pl)}% 중이지만 60일선(${P(q.sma60)}) 아래로 내려와 하락 추세로 바뀌었습니다. 남은 이익을 지키도록 절반 이상 익절을 검토하세요.` };
+    if (q.sma60 && q.price < q.sma60 && q.sma20 < q.sma60)
+      return { ...base, lv: "sell", label: "매도 검토", why: `주가가 60일선(${P(q.sma60)}) 아래이고 20일선도 60일선 밑 — 하락 추세입니다. 반등 때 비중 축소를 검토하세요.` };
+    if (pl >= C.takeProfitPct && q.price <= trail)
+      return { ...base, lv: "warn", label: "이익 지키기", why: `20일 최고가 대비 ${C.trailingPct}% 넘게 밀렸습니다(기준 ${P(trail)}). 수익이 줄기 전에 일부·전량 익절을 검토하세요.` };
+    if (pl >= C.takeProfitPct && q.rsi >= C.rsiHot)
+      return { ...base, lv: "warn", label: "일부 익절", why: `수익 +${f1(pl)}%에 RSI ${Math.round(q.rsi)}로 과열입니다. 1/3 정도 익절하고 나머지는 ${P(trail)} 이탈 시 정리하세요.` };
+    if (pl >= C.takeProfitPct)
+      return { ...base, lv: "hold", label: "익절 관리", why: `수익 +${f1(pl)}% 구간입니다. 손절선을 ${P(trail)}(20일 최고가 -${C.trailingPct}%)로 올려 이익을 지키며 보유하세요.` };
+    if (q.sma20 && q.price < q.sma20)
+      return { ...base, lv: "warn", label: "주의", why: `20일선(${P(q.sma20)}) 아래로 내려왔습니다. 60일선(${P(q.sma60)})이나 손절선(${P(stop)})을 깨면 매도하세요.` };
+    return { ...base, lv: "hold", label: "보유", why: `20일선(${P(q.sma20)}) 위 상승 추세가 유지되고 있습니다. 손절선은 ${P(stop)}입니다.` };
   }
 
   // 손절선까지의 거리(%) — 음수 = 그만큼 더 떨어지면 닿음
@@ -219,5 +203,5 @@ const InvestLogic = (() => {
     return { n, yes, pct: n ? (yes / n) * 100 : null };
   }
 
-  return { toKRW, positions, accountStatus, updateHigh, stopLines, stopStatus, autoStop, indicators, opinion, distancePct, lossAtStop, isLowering, sellToLimit, weightChecks, signalVerdict, simulate, reviewStatus, compliance };
+  return { toKRW, positions, accountStatus, updateHigh, stopLines, stopStatus, dashIndicators, dashSignal, distancePct, lossAtStop, isLowering, sellToLimit, weightChecks, signalVerdict, simulate, reviewStatus, compliance };
 })();

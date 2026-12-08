@@ -36,63 +36,25 @@
   // 지표 계산: 현재가, 전일 대비, 20일·60일 이동평균, RSI(14), 20일 최고가, 60일 수익률
   function analyze(resp) {
     const m = resp.meta;
-    const closes = ((resp.indicators && resp.indicators.quote && resp.indicators.quote[0].close) || []).filter((c) => typeof c === "number");
-    const price = m.regularMarketPrice;
-    if (typeof price !== "number" || closes.length < 20) throw new Error("데이터 부족");
-    const series = closes.slice();                 // 마지막 값을 현재가로 맞춤 (장 중 갱신 반영)
-    series[series.length - 1] = price;
-    const avg = (n) => series.length >= n ? series.slice(-n).reduce((a, b) => a + b, 0) / n : null;
+    const closes = (resp.indicators && resp.indicators.quote && resp.indicators.quote[0].close) || [];
+    const ind = InvestLogic.dashIndicators(closes, m.regularMarketPrice); // 투자 페이지와 같은 계산
+    if (!ind) throw new Error("데이터 부족");
     const p = m.currentTradingPeriod || {};
     const now = Date.now() / 1000;
     const inWin = (w) => w && now >= w.start && now < w.end;
     return {
       sym: m.symbol, name: m.shortName || m.longName || m.symbol, currency: m.currency,
-      price, chg: m.regularMarketChangePercent, time: m.regularMarketTime * 1000,
+      chg: m.regularMarketChangePercent, time: m.regularMarketTime * 1000,
       open: inWin(p.regular) || inWin(p.pre) || inWin(p.post),
-      sma20: avg(20), sma60: avg(60), rsi: rsi(series, 14),
-      high20: Math.max(...series.slice(-20)),
-      ret60: series.length > 60 ? (price / series[series.length - 61] - 1) * 100 : null,
+      ...ind,
     };
-  }
-
-  // RSI(14) — 와일더 방식: 최근 상승폭 평균 ÷ 하락폭 평균으로 과열·침체 판단 (0~100)
-  function rsi(s, n) {
-    if (s.length <= n) return null;
-    let up = 0, dn = 0;
-    for (let i = 1; i <= n; i++) { const d = s[i] - s[i - 1]; if (d > 0) up += d; else dn -= d; }
-    up /= n; dn /= n;
-    for (let i = n + 1; i < s.length; i++) {
-      const d = s[i] - s[i - 1];
-      up = (up * (n - 1) + Math.max(d, 0)) / n;
-      dn = (dn * (n - 1) + Math.max(-d, 0)) / n;
-    }
-    return dn === 0 ? 100 : 100 - 100 / (1 + up / dn);
   }
 
   // ─────────────────────────────────────────────────────────────
   // 2. 매도 시그널 규칙 (위에서부터 먼저 걸리는 것 하나)
   // ─────────────────────────────────────────────────────────────
-  function signalOf(it, q) {
-    const pl = (q.price / it.cost - 1) * 100;
-    const stop = it.cost * (1 + C.stopLossPct / 100);          // 손절선
-    const trail = q.high20 * (1 - C.trailingPct / 100);         // 이익 지키기 선
-    const P = (v) => money(v, q.currency);
-    if (pl <= C.stopLossPct)
-      return { lv: "sell", label: "손절", why: `매수가 대비 ${fmtNum(pl, 1)}%로 손절선(${C.stopLossPct}%)에 닿았습니다. 원칙대로 정리하고 다음 기회를 보세요.` };
-    if (q.sma60 && q.price < q.sma60 && q.sma20 < q.sma60 && pl > 0)
-      return { lv: "warn", label: "익절 검토", why: `수익 +${fmtNum(pl, 1)}% 중이지만 60일선(${P(q.sma60)}) 아래로 내려와 하락 추세로 바뀌었습니다. 남은 이익을 지키도록 절반 이상 익절을 검토하세요.` };
-    if (q.sma60 && q.price < q.sma60 && q.sma20 < q.sma60)
-      return { lv: "sell", label: "매도 검토", why: `주가가 60일선(${P(q.sma60)}) 아래이고 20일선도 60일선 밑 — 하락 추세입니다. 반등 때 비중 축소를 검토하세요.` };
-    if (pl >= C.takeProfitPct && q.price <= trail)
-      return { lv: "warn", label: "이익 지키기", why: `20일 최고가 대비 ${C.trailingPct}% 넘게 밀렸습니다(기준 ${P(trail)}). 수익이 줄기 전에 일부·전량 익절을 검토하세요.` };
-    if (pl >= C.takeProfitPct && q.rsi >= C.rsiHot)
-      return { lv: "warn", label: "일부 익절", why: `수익 +${fmtNum(pl, 1)}%에 RSI ${fmtNum(q.rsi, 0)}로 과열입니다. 1/3 정도 익절하고 나머지는 ${P(trail)} 이탈 시 정리하세요.` };
-    if (pl >= C.takeProfitPct)
-      return { lv: "hold", label: "익절 관리", why: `수익 +${fmtNum(pl, 1)}% 구간입니다. 손절선을 ${P(trail)}(20일 최고가 -${C.trailingPct}%)로 올려 이익을 지키며 보유하세요.` };
-    if (q.sma20 && q.price < q.sma20)
-      return { lv: "warn", label: "주의", why: `20일선(${P(q.sma20)}) 아래로 내려왔습니다. 60일선(${P(q.sma60)})이나 손절선(${P(stop)})을 깨면 매도하세요.` };
-    return { lv: "hold", label: "보유", why: `20일선(${P(q.sma20)}) 위 상승 추세가 유지되고 있습니다. 손절선은 ${P(stop)}입니다.` };
-  }
+  // 투자 규칙 페이지와 같은 규칙 (invest-logic.js 의 dashSignal)
+  const signalOf = (it, q) => InvestLogic.dashSignal(it.cost, q, C, (v) => money(v, q.currency));
 
   // ─────────────────────────────────────────────────────────────
   // 3. 오늘의 추천 종목 (하루 한 번 계산해 저장)

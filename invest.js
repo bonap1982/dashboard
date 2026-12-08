@@ -12,6 +12,8 @@
 (() => {
   const { h, $, $$, fmtNum, uid, keyOf, today, fmtDateTime } = App;
   const L = InvestLogic;
+  // 매도 시그널 기준: 대시보드 포트폴리오와 같은 숫자 (config.js 의 portfolio)
+  const SIG = Object.assign({ stopLossPct: -8, takeProfitPct: 20, trailingPct: 8, rsiHot: 70 }, (typeof CONFIG !== "undefined" && CONFIG.portfolio) || {});
 
   // ── 기본 규칙 (개인 정보 없는 틀만. 보유 종목·원금·손절선은 비어 있음) ──
   const DEFAULT_RULES = {
@@ -24,8 +26,6 @@
       { loss_pct: -45, title: "3단계 점검", level: "violate", action: "사전에 정한 정리 계획 실행" },
       { loss_pct: -50, title: "감내 한도", level: "violate", action: "감내 한도 도달" },
     ],
-    // 자동 손절 규칙 (모든 종목 공통). 손절선 = 평단 기준과 최근 고점 기준 중 높은 쪽
-    auto_stop: { loss_pct: -8, loss_warn_pct: -5, trail_pct: -15, trail_warn_pct: -10, high_days: 60, rsi_hot: 70, take_profit_pct: 20 },
     weight_limits: { themes: { "메모리": { max_pct: 50 } }, single_max_pct: 25, per_symbol: {} },
     memory_signals: {
       theme: "메모리",
@@ -56,7 +56,6 @@
   const rules = () => {
     const saved = (Store.get("invest.rules", []) || []).find((x) => x.id === "rules");
     const r = Object.assign({}, DEFAULT_RULES, saved ? saved.data : {});
-    r.auto_stop = Object.assign({}, DEFAULT_RULES.auto_stop, r.auto_stop || {}); // 빠진 값은 기본값으로
     return r;
   };
   const saveRules = (data) => Store.set("invest.rules", [{ id: "rules", data }]);
@@ -109,7 +108,7 @@
     const prev = prevRow ? prevRow.close : null;
     const chgPct = prev ? (price / prev - 1) * 100 : typeof m.regularMarketChangePercent === "number" ? m.regularMarketChangePercent : null;
     return {
-      price, open, active: open || inWin(p.pre) || inWin(p.post), state, closes: confirmed,
+      price, open, active: open || inWin(p.pre) || inWin(p.post), state, closes: confirmed, series: rows.map((r) => r.close),
       lastClose: confirmed.length ? confirmed[confirmed.length - 1].close : null,
       chgPct, chg: prev ? price - prev : chgPct != null ? price - price / (1 + chgPct / 100) : null,
       quality: open || Date.now() - time < 30 * 60000 ? "지연 시세" : "종가", time, currency: m.currency,
@@ -204,17 +203,17 @@
     r.account.principal_krw = principal.total || 0; // 아래 계산들이 같은 값을 쓰도록
     const acct = L.accountStatus(r.account.principal_krw, pos.total, r.account_checkpoints);
     const weights = L.weightChecks(pos, r.weight_limits || {});
-    const cfg = r.auto_stop;
+    // 손절 판정 = 대시보드 포트폴리오와 같은 규칙·같은 숫자 (config.js portfolio)
     const stops = pos.list.map((x) => {
       const q = prices[x.symbol] || {};
-      const closes = q.closes || [];
-      const hd = r.holdings.find((y) => y.symbol === x.symbol) || {};
-      const lines = L.autoStop(x.avg_price, closes, cfg, hd.buy_date || null);
-      const status = q.manual || !closes.length ? { level: "unknown", label: "판정 불가 · 시세 이력 없음" } : L.stopStatus(lines, x.lastClose, x.price, x.open);
-      const ind = L.indicators(closes, x.price);
-      const overWeight = weights.find((w) => w.symbol === x.symbol && w.level !== "ok");
-      const op = L.opinion({ status, plPct: x.plPct, price: x.price, ind, cfg, overWeight });
-      return { pos: x, lines, status, ind, op, dist: L.distancePct(lines.violate, x.price), lossAt: L.lossAtStop(lines.violate, x, fx) };
+      const ind = q.manual ? null : L.dashIndicators(q.series || (q.closes || []).map((c) => c.close), x.price);
+      if (!ind) return { pos: x, sig: null, status: { level: "unknown", label: "판정 불가" }, lines: { violate: null }, dist: null, lossAt: null };
+      const sig = L.dashSignal(x.avg_price, ind, SIG, (v) => px(v, x.currency));
+      const level = { sell: "violate", warn: "warn", hold: "ok" }[sig.lv];
+      // 수익 +20% 이상이면 손절선이 '20일 최고가 −8%'(이익 지키기 선)로 올라감 — 대시보드 안내와 같음
+      const line = sig.pl >= SIG.takeProfitPct ? Math.max(sig.stop, sig.trail) : sig.stop;
+      return { pos: x, sig, ind, status: { level, label: sig.label }, lines: { violate: line },
+        dist: L.distancePct(line, x.price), lossAt: L.lossAtStop(line, x, fx) };
     });
     const checks = Object.fromEntries([...(r.memory_signals.weak || []), ...(r.memory_signals.broken || [])].map((s) => [s, st("sig:" + s) || {}]));
     const signal = L.signalVerdict(r.memory_signals, checks);
@@ -226,7 +225,7 @@
     pos.missing.forEach((s) => alerts.push({ lv: "warn", text: `${s} 시세 없음 — 요약 탭에서 현재가를 직접 입력하세요`, tab: "summary" }));
     if (acct.stage) alerts.push({ lv: acct.level, text: `계좌 손실률 ${pct(acct.lossPct)} — ${acct.stage.title}(기준 ${acct.stage.loss_pct}%): ${acct.stage.action}`, tab: "account" });
     stops.filter((s) => ["violate", "warn", "caution"].includes(s.status.level))
-      .forEach((s) => alerts.push({ lv: s.status.level, text: `${s.pos.name} 손절 ${s.status.label} (손절선 ${px(s.lines.violate, s.pos.currency)}) — 의견: ${s.op.title}`, tab: "stops" }));
+      .forEach((s) => alerts.push({ lv: s.status.level, text: `${s.pos.name} — ${s.status.label}: ${s.sig ? s.sig.why : ""}`, tab: "stops" }));
     weights.filter((w) => w.level !== "ok")
       .forEach((w) => alerts.push({ lv: w.level, text: `${w.title} 비중 ${fmtNum(w.weight, 1)}% (${w.level === "violate" ? "상한" : "경고선"} ${w.level === "violate" ? w.max : w.warn}%)${w.sell ? ` — 약 ${won(w.sell)} 매도 필요` : ""}`, tab: "weights" }));
     if (signal.level !== "ok") alerts.push({ lv: signal.level, text: `메모리 신호표: ${signal.label} (약화 ${signal.nWeak} · 훼손 ${signal.nBroken})`, tab: "weights" });
@@ -345,13 +344,12 @@
         h("td", { class: "num" }, h("b", { class: updown(x.plPct), text: pct(x.plPct, 2) }), h("br"), h("small", { class: updown(plAmt), text: plAmt == null ? "" : `${plAmt > 0 ? "+" : ""}${won(plAmt)}` })),
         h("td", { class: "num", text: won(x.value) }),
         h("td", { class: "num", text: x.weight == null ? "—" : fmtNum(x.weight, 1) + "%" }),
-        h("td", null, s ? chip(s.status.level, s.status.level === "ok" ? "정상" : s.status.label.split(" · ")[0]) : null),
-        h("td", null, s ? h("span", { class: "iv-op op-" + s.op.action, title: s.op.text, text: s.op.title }) : null)));
+        h("td", { title: s && s.sig ? s.sig.why : "" }, s ? chip(s.status.level, s.status.label) : null)));
     });
     p.append(h("div", { class: "iv-grid2" },
       h("div", { class: "iv-box" }, h("h3", { text: "종목별 현황" }),
         h("div", { class: "iv-scroll" }, h("table", { class: "iv-table" },
-          h("thead", null, h("tr", null, ["종목 (누르면 그래프)", "현재가", "평단", "수익률", "평가금액", "비중", "손절 판정", "의견"].map((t) => h("th", { text: t })))), tb)),
+          h("thead", null, h("tr", null, ["종목 (누르면 그래프)", "현재가", "평단", "수익률", "평가금액", "비중", "손절 판정"].map((t) => h("th", { text: t })))), tb)),
         h("p", { class: "muted small" }, fx ? `환율 ${fmtNum(fx, 2)}원${fxManual ? " (수동 입력)" : ""} 기준 원화 환산 · 장 중 1분마다 자동 갱신` : "환율을 불러오지 못했습니다: ", fx ? null : manualInput("FX", "KRW", "환율(원)"))),
       h("div", { class: "iv-box" }, h("h3", { text: "비중" }), donut(pos))));
 
@@ -571,48 +569,40 @@
   function renderStops() {
     const p = $("#tab-stops");
     p.replaceChildren();
-    const c = E.r.auto_stop;
     p.append(h("div", { class: "iv-box iv-rulebox" },
-      h("h3", { text: "자동 손절 규칙 (모든 종목 공통)" }),
-      h("ul", { class: "iv-rule-list" },
-        h("li", null, h("b", { text: "손절선" }), ` = 평단 ${c.loss_pct}% 와 최근 ${c.high_days}거래일 최고 종가 ${c.trail_pct}% 중 높은 가격 → 종가가 이 아래면 '위반'`),
-        h("li", null, h("b", { text: "경고선" }), ` = 평단 ${c.loss_warn_pct}% 와 최고 종가 ${c.trail_warn_pct}% 중 높은 가격 → 종가가 이 아래면 '경고'`),
-        h("li", null, "장 중에만 선 아래로 내려오면 '주의'(종가 확인 후 판단)"),
-        h("li", null, `손실 중에는 평단 기준이, 크게 오른 뒤에는 고점 기준이 적용돼 이익을 지킵니다. 숫자는 ⚙ 규칙 설정에서 바꿀 수 있지만, 손절선을 낮추는 변경은 '규칙 위반'으로 기록됩니다.`))));
+      h("h3", { text: "손절 판정 규칙 (대시보드 포트폴리오와 같음)" }),
+      h("p", { class: "small muted", text: "위에서부터 먼저 걸리는 하나로 판정합니다. 숫자는 config.js 의 portfolio 설정을 대시보드와 함께 씁니다." }),
+      h("ol", { class: "iv-rule-list" },
+        h("li", null, h("b", { text: "손절 (위반)" }), ` — 평단 대비 ${SIG.stopLossPct}% 이하`),
+        h("li", null, h("b", { text: "익절 검토 (경고)" }), " — 수익 중인데 60일선 아래 + 20일선도 60일선 밑"),
+        h("li", null, h("b", { text: "매도 검토 (위반)" }), " — 60일선 아래 + 20일선도 60일선 밑 (하락 추세)"),
+        h("li", null, h("b", { text: "이익 지키기 (경고)" }), ` — 수익 +${SIG.takeProfitPct}% 이상에서 20일 최고가 대비 -${SIG.trailingPct}% 이탈`),
+        h("li", null, h("b", { text: "일부 익절 (경고)" }), ` — 수익 +${SIG.takeProfitPct}% 이상 + RSI ${SIG.rsiHot} 이상 과열`),
+        h("li", null, h("b", { text: "익절 관리 (정상)" }), ` — 수익 +${SIG.takeProfitPct}% 이상, 손절선을 20일 최고가 -${SIG.trailingPct}%로 올려 보유`),
+        h("li", null, h("b", { text: "주의 (경고)" }), " — 20일선 아래"),
+        h("li", null, h("b", { text: "보유 (정상)" }), " — 그 밖의 경우 (20일선 위 상승 추세)"))));
     E.stops.forEach((s) => {
       const x = s.pos;
-      const bd = (E.r.holdings.find((y) => y.symbol === x.symbol) || {}).buy_date;
-      const basis = s.lines.basis === "high" ? `${bd ? "매수 후" : "최근"} 고점 ${px(s.lines.high, x.currency)} 기준 ${c.trail_pct}%` : s.lines.basis === "avg" ? `평단 기준 ${c.loss_pct}%` : "—";
-      const broken = s.dist != null && s.dist > 0; // 현재가가 이미 손절선 아래
+      const i = s.ind || {};
+      const broken = s.dist != null && s.dist > 0;
       const nowPL = x.value != null && x.cost != null ? x.value - x.cost : null;
       const body = h("div", { class: "iv-stop-grid" },
         kv("현재가", px(x.price, x.currency) + (x.open ? " (장중)" : "")),
-        kv("직전 확정 종가", px(x.lastClose, x.currency)),
-        kv("손절선", px(s.lines.violate, x.currency)),
-        kv("경고선", px(s.lines.warn, x.currency)),
-        kv("적용 기준", basis),
+        kv("수익률", pct(x.plPct, 2)),
+        kv("손절선", s.lines.violate == null ? "—" : px(s.lines.violate, x.currency) + (s.sig && s.sig.pl >= SIG.takeProfitPct ? " (이익 지키기)" : "")),
         kv("손절선까지", s.dist == null ? "—" : broken ? `이미 이탈 (손절선이 ${fmtNum(s.dist, 1)}% 위)` : `${pct(s.dist, 2)} 더 내리면 닿음`),
         broken
           ? kv("지금 정리 시 손익(평단 대비)", nowPL == null ? "—" : (nowPL >= 0 ? "+" : "") + won(nowPL))
           : kv("손절선에서 정리 시 손익", s.lossAt == null ? "—" : (s.lossAt >= 0 ? "+" : "") + won(s.lossAt)),
-        kv("수익률", pct(x.plPct, 2)));
-      const op = s.op;
+        kv("20일선 / 60일선", `${px(i.sma20, x.currency)} / ${px(i.sma60, x.currency)}`),
+        kv("RSI(14)", i.rsi == null ? "—" : fmtNum(i.rsi, 0)),
+        kv("20일 최고가", px(i.high20, x.currency)));
       p.append(h("div", { class: "iv-box iv-stop lv-" + s.status.level },
         h("div", { class: "iv-stop-head" }, nameBtn(x), h("small", { class: "muted", text: x.symbol }), chip(s.status.level, s.status.label)),
         body,
-        h("div", { class: "iv-opinion op-" + op.action },
-          h("div", null, h("small", { class: "muted", text: "트레이더 의견 " }), h("b", { text: op.title })),
-          h("p", { text: op.text }),
-          op.why.length ? h("small", { class: "muted", text: "근거: " + op.why.join(" · ") }) : null)));
+        s.sig ? h("div", { class: "iv-opinion lv-" + s.status.level }, h("b", { text: s.sig.label }), h("p", { text: s.sig.why })) : h("p", { class: "muted small", text: "시세 이력이 부족해 판정하지 않습니다." })));
     });
-    p.append(h("p", { class: "muted small", text: "트레이더 의견은 정해 둔 규칙과 이동평균·RSI·수익률·비중으로 자동 계산한 참고 의견이며 투자 자문이 아닙니다." }));
-    // 변경 이력
-    const log = stoplog().slice().sort((a, b) => b.at - a.at);
-    p.append(h("div", { class: "iv-box" }, h("h3", { text: "손절 규칙 변경 이력" }),
-      log.length ? h("ul", { class: "iv-history" }, log.map((l) => h("li", { class: l.lowered ? "lv-text-violate" : "" },
-        h("small", { class: "muted", text: fmtDateTime(l.at) + " · " }),
-        `${l.name} ${l.field}: ${l.from} → ${l.to}`,
-        l.lowered ? h("b", { text: l.applied ? " · 손절선 하향 (규칙 위반, 적용됨)" : " · 손절선 하향 시도 (규칙 위반, 취소)" }) : " · 상향"))) : h("p", { class: "muted small", text: "변경 이력이 없습니다." })));
+    p.append(h("p", { class: "muted small", text: "판정은 정해 둔 규칙과 이동평균·RSI로 자동 계산한 참고 정보이며 투자 자문이 아닙니다." }));
   }
   const kv = (k, v) => h("div", { class: "iv-kv" }, h("small", { class: "muted", text: k }), h("b", { text: v }));
 
@@ -772,7 +762,6 @@
     const D = {
       buyFx: cur.account.buy_fx ?? "",
       rows: (cur.holdings || []).map((x) => clone(x)),
-      auto: clone(cur.auto_stop),
       themes: Object.entries((cur.weight_limits || {}).themes || {}).map(([name, c]) => ({ name, max: c.max_pct, warn: c.warn_pct ?? "" })),
       single: (cur.weight_limits || {}).single_max_pct ?? "",
       singleWarn: (cur.weight_limits || {}).single_warn_pct ?? "",
@@ -829,7 +818,7 @@
       calcPrin();
 
       // ② 보유 종목 + 손절 방식
-      const hold = sec("② 보유 종목", "한국 주식은 6자리 숫자만 적어도 됩니다(예: 005930). 미국은 MU처럼 영문 코드. 손절선은 아래 '자동 손절 규칙'으로 모든 종목에 똑같이 계산합니다.");
+      const hold = sec("② 보유 종목", "한국 주식은 6자리 숫자만 적어도 됩니다(예: 005930). 미국은 MU처럼 영문 코드. 손절 판정은 대시보드 포트폴리오와 같은 규칙으로 자동 계산합니다.");
       D.rows.forEach((r, i) => {
         hold.append(h("div", { class: "iv-hold" },
           h("div", { class: "iv-hold-head" }, h("b", { text: `종목 ${i + 1}` }), delBtn(() => D.rows.splice(i, 1))),
@@ -840,85 +829,11 @@
             field("평균단가", r.avg_price, (v) => (r.avg_price = v), { type: "number", min: "0", step: "any" }),
             select("통화", r.currency, [["KRW", "원 (KRW)"], ["USD", "달러 (USD)"]], (v) => { r.currency = v; draw(); }),
             field("테마 (같은 테마끼리 비중 합산, 없으면 비움)", r.theme || "", (v) => (r.theme = v.trim() || null), { maxlength: "20" }),
-            field("매수일 (선택 · 적으면 그날 이후 고점만 손절 기준에 씀)", r.buy_date || "", (v) => (r.buy_date = v || null), { type: "date" }))));
+            field("매수일 (선택 · 기록용)", r.buy_date || "", (v) => (r.buy_date = v || null), { type: "date" }))));
       });
       hold.append(addBtn("+ 종목 추가", () => D.rows.push({ name: "", symbol: "", qty: "", avg_price: "", currency: "KRW", theme: null })));
       body.append(hold);
 
-      // ②-1 자동 손절 규칙 (모든 종목 공통)
-      const A = D.auto;
-      body.append(sec("②-1 자동 손절 규칙 (모든 종목 공통)", "손절선 = 평단 기준과 최근 고점 기준 중 높은 가격. % 는 음수로 적습니다. 숫자를 더 작게(예: -8 → -10) 바꾸면 손절선을 낮추는 것이라 '규칙 위반'으로 기록됩니다.",
-        h("div", { class: "iv-frow" },
-          field("평단 기준 손절 (%)", A.loss_pct, (v) => (A.loss_pct = v), { type: "number" }),
-          field("평단 기준 경고 (%)", A.loss_warn_pct, (v) => (A.loss_warn_pct = v), { type: "number" }),
-          field("고점 기준 손절 (%)", A.trail_pct, (v) => (A.trail_pct = v), { type: "number" }),
-          field("고점 기준 경고 (%)", A.trail_warn_pct, (v) => (A.trail_warn_pct = v), { type: "number" })),
-        h("div", { class: "iv-frow" },
-          field("고점을 찾는 기간 (최근 거래일 수)", A.high_days, (v) => (A.high_days = v), { type: "number" }),
-          field("과열로 보는 RSI", A.rsi_hot, (v) => (A.rsi_hot = v), { type: "number" }),
-          field("일부 익절을 검토할 수익률 (%)", A.take_profit_pct, (v) => (A.take_profit_pct = v), { type: "number" }))));
-
-      // ③ 비중 상한
-      const wt = sec("③ 비중 상한", "계좌 평가금액 중 비중이 상한을 넘으면 '위반', 경고선을 넘으면 '경고'입니다.",
-        h("div", { class: "iv-frow" },
-          field("모든 종목 공통 상한 (%)", D.single, (v) => (D.single = v), { type: "number", step: "any" }),
-          field("공통 경고선 (%, 비우면 없음)", D.singleWarn, (v) => (D.singleWarn = v), { type: "number", step: "any" })));
-      wt.append(h("p", { class: "small", text: "테마 합산 상한" }));
-      D.themes.forEach((t, i) => wt.append(h("div", { class: "iv-frow" },
-        field("테마 이름", t.name, (v) => (t.name = v.trim()), { maxlength: "20" }),
-        field("상한 (%)", t.max, (v) => (t.max = v), { type: "number", step: "any" }),
-        field("경고선 (%, 선택)", t.warn, (v) => (t.warn = v), { type: "number", step: "any" }),
-        delBtn(() => D.themes.splice(i, 1)))));
-      wt.append(addBtn("+ 테마 상한 추가", () => D.themes.push({ name: "", max: 50, warn: "" })));
-      wt.append(h("p", { class: "small", text: "종목별 예외 상한 (공통 상한 대신 적용)" }));
-      D.per.forEach((t, i) => wt.append(h("div", { class: "iv-frow" },
-        select("종목", t.symbol, [["", "선택"], ...D.rows.filter((r) => r.symbol).map((r) => [r.symbol, `${r.name || r.symbol} (${r.symbol})`])], (v) => (t.symbol = v)),
-        field("상한 (%)", t.max, (v) => (t.max = v), { type: "number", step: "any" }),
-        field("경고선 (%, 선택)", t.warn, (v) => (t.warn = v), { type: "number", step: "any" }),
-        delBtn(() => D.per.splice(i, 1)))));
-      wt.append(addBtn("+ 종목별 예외 추가", () => D.per.push({ symbol: "", max: 10, warn: "" })));
-      body.append(wt);
-
-      // ④ 계좌 점검선
-      const cp = sec("④ 계좌 점검선", "투자원금 대비 손실률이 이 선에 닿으면 해당 행동을 크게 보여 줍니다. 손실률은 음수로 적습니다 (예: -25).");
-      D.cps.forEach((c, i) => cp.append(h("div", { class: "iv-frow" },
-        field("손실률 (%)", c.loss_pct, (v) => (c.loss_pct = v), { type: "number", step: "any", max: "0" }),
-        field("이름", c.title, (v) => (c.title = v), { maxlength: "30" }),
-        field("행동", c.action, (v) => (c.action = v), { maxlength: "100", wide: true }),
-        select("등급", c.level || "warn", [["warn", "경고 (노랑)"], ["violate", "위반 (빨강)"]], (v) => (c.level = v)),
-        delBtn(() => D.cps.splice(i, 1)))));
-      cp.append(addBtn("+ 점검선 추가", () => D.cps.push({ loss_pct: -30, title: "", action: "", level: "warn" })));
-      body.append(cp);
-
-      // ⑤ 신호표
-      const area = (label, value, set) => { const t = h("textarea", { rows: "3", "aria-label": label }); t.value = value; t.oninput = () => set(t.value); return h("label", { class: "iv-f wide" }, h("small", { text: label }), t); };
-      body.append(sec("⑤ 논리 신호표", "한 줄에 신호 하나씩 적습니다.",
-        h("div", { class: "iv-frow" },
-          field("신호표 이름(테마)", D.sig.theme || "", (v) => (D.sig.theme = v.trim()), { maxlength: "20" }),
-          field("약화 신호 몇 개 이상이면 '비중 축소 검토'", D.sig.weak_threshold, (v) => (D.sig.weak_threshold = v), { type: "number", min: "1", step: "1" }),
-          field("훼손 신호 몇 개 이상이면 '가격 무관 정리'", D.sig.broken_threshold, (v) => (D.sig.broken_threshold = v), { type: "number", min: "1", step: "1" })),
-        h("div", { class: "iv-frow" },
-          area("약화 신호", (D.sig.weak || []).join("\n"), (v) => (D.sig.weak = v.split("\n").map((s) => s.trim()).filter(Boolean))),
-          area("훼손 신호", (D.sig.broken || []).join("\n"), (v) => (D.sig.broken = v.split("\n").map((s) => s.trim()).filter(Boolean))))));
-
-      // ⑥ 점검 주기 · 원칙 · 기타
-      const cy = sec("⑥ 점검 주기", "마지막 완료일로부터 이 일수가 지나면 '점검 지연'으로 표시합니다.");
-      D.cycles.forEach((c, i) => cy.append(h("div", { class: "iv-frow" },
-        field("이름", c.title, (v) => (c.title = v), { maxlength: "50", wide: true }),
-        field("주기 (일)", c.every_days, (v) => (c.every_days = v), { type: "number", min: "1", step: "1" }),
-        delBtn(() => D.cycles.splice(i, 1)))));
-      cy.append(addBtn("+ 점검 주기 추가", () => D.cycles.push({ id: "c" + uid(), title: "", every_days: 30 })));
-      body.append(cy);
-      body.append(sec("⑦ 실행 원칙 · 기타", null,
-        area("실행 원칙 (한 줄에 하나)", D.principles, (v) => (D.principles = v)),
-        h("div", { class: "iv-frow" },
-          field("시뮬레이터 버튼 (%, 쉼표로 구분)", D.presets, (v) => (D.presets = v)),
-          field("시세 캐시 (분)", D.cache, (v) => (D.cache = v), { type: "number", min: "1", step: "1" }))));
-
-      body.append(msg, h("div", { class: "iv-row iv-sticky" },
-        h("button", { class: "btn primary", type: "button", text: "저장", onclick: save }),
-        h("button", { class: "btn", type: "button", text: "취소", onclick: App.closeModal }),
-        h("button", { class: "btn", type: "button", text: "고급: 코드(JSON)로 보기 · 백업", onclick: openRulesJson })));
     }
 
     // 입력값 → 규칙 객체
@@ -932,7 +847,6 @@
         account: { fx: cur.account.fx || { symbol: "KRW=X" }, buy_fx: num(D.buyFx) }, // 투자원금은 저장하지 않고 매번 합산
         holdings: D.rows.map((r) => ({ name: r.name.trim(), symbol: r.symbol, qty: num(r.qty), avg_price: num(r.avg_price), currency: r.currency, theme: r.theme || null, ...(r.buy_date ? { buy_date: r.buy_date } : {}) })),
         stop_rules: {}, // 종목별 손절선은 쓰지 않음 (자동 규칙)
-        auto_stop: Object.fromEntries(Object.entries(D.auto).map(([k, v]) => [k, num(v)])),
         weight_limits: { themes, single_max_pct: num(D.single), ...(num(D.singleWarn) != null ? { single_warn_pct: num(D.singleWarn) } : {}), per_symbol },
         account_checkpoints: D.cps.map((c) => ({ ...c, loss_pct: num(c.loss_pct) })),
         memory_signals: { ...D.sig, weak_threshold: num(D.sig.weak_threshold) || 2, broken_threshold: num(D.sig.broken_threshold) || 1 },
