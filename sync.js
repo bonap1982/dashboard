@@ -9,7 +9,7 @@
 
 (() => {
   const { h } = App;
-  const KEYS = ["todos", "doodle.personal", "ddays", "links", "portfolio"];      // 동기화할 저장 항목
+  const KEYS = ["todos", "doodle.personal", "ddays", "links", "portfolio", "invest.rules", "invest.state", "invest.trades", "invest.stoplog"];      // 동기화할 저장 항목
   const TOMB_DAYS = 60;                           // 지운 기록 보관 기간
   const rawSet = Store.set.bind(Store);           // 동기화 표시 없이 저장할 때 쓰는 원래 저장 함수
   let timer = null, busy = false, again = false;

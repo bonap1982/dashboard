@@ -514,6 +514,14 @@ const App = (() => {
   function start() {
     Store.migrate();
     initTheme();
+    // 투자 규칙 페이지(invest.html): 테마·알림창·동기화 같은 공통 기능만 쓰고 대시보드 위젯은 그리지 않음
+    if (document.body.dataset.page === "invest") {
+      $("#modalClose").addEventListener("click", closeModal);
+      $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeModal(); });
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#modal").classList.contains("hidden")) closeModal(); });
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") emit("resume"); });
+      return;
+    }
     decorateCards();
     applyLayout();
     tickHeader();

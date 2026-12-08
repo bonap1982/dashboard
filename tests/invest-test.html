@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head><meta charset="UTF-8" /><title>투자 규칙 판정 로직 단위 테스트</title>
+<style>body{font-family:sans-serif;padding:20px}.ok{color:#1f7a3a}.bad{color:#b42318;font-weight:700}li{margin:2px 0}</style>
+</head>
+<body>
+<h1>투자 규칙 판정 로직 단위 테스트</h1>
+<p id="sum"></p>
+<ul id="out"></ul>
+<script src="../invest-logic.js"></script>
+<script>
+// ─────────────────────────────────────────────────────────────
+// invest-logic.js 단위 테스트 (브라우저에서 이 파일을 열면 실행)
+// 대상: 계좌 점검선, 트레일링 스톱, 종목별 손절 판정, 비중 상한, 신호 판정 (+ 시나리오·점검 주기·준수율)
+// ─────────────────────────────────────────────────────────────
+const L = InvestLogic;
+const results = [];
+const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps * Math.max(1, Math.abs(b));
+function t(name, fn) {
+  try { fn(); results.push([true, name]); } catch (e) { results.push([false, name + " → " + e.message]); }
+}
+function eq(a, b, msg) { if (typeof b === "number" ? !near(a, b) : a !== b) throw new Error(`${msg || ""} 기대 ${b}, 실제 ${a}`); }
+
+const CPS = [
+  { loss_pct: -25, title: "1단계", level: "warn", action: "a" },
+  { loss_pct: -35, title: "2단계", level: "warn", action: "b" },
+  { loss_pct: -45, title: "3단계", level: "violate", action: "c" },
+  { loss_pct: -50, title: "감내 한도", level: "violate", action: "d" },
+];
+
+// ── 1. 계좌 점검선 ──
+t("점검선: 손실 -10%면 단계 없음·정상", () => {
+  const s = L.accountStatus(1000, 900, CPS);
+  eq(s.lossPct, -10); eq(s.stage, null); eq(s.level, "ok");
+  eq(s.next.title, "1단계");
+  eq(s.next.lineValue, 750, "1단계 선 평가금액");
+  eq(s.next.gapKRW, 150, "남은 금액");
+  eq(s.next.extraDropPct, (750 / 900 - 1) * 100, "추가 하락률");
+});
+t("점검선: 정확히 -25%면 1단계 도달(경고)", () => {
+  const s = L.accountStatus(1000, 750, CPS);
+  eq(s.stage.title, "1단계"); eq(s.level, "warn"); eq(s.next.title, "2단계");
+});
+t("점검선: -46%면 가장 깊이 닿은 3단계(위반)", () => {
+  const s = L.accountStatus(1000, 540, CPS);
+  eq(s.stage.title, "3단계"); eq(s.level, "violate"); eq(s.next.title, "감내 한도");
+  eq(s.rows.filter((r) => r.reached).length, 3);
+});
+t("점검선: -60%면 감내 한도, 다음 선 없음", () => {
+  const s = L.accountStatus(1000, 400, CPS);
+  eq(s.stage.title, "감내 한도"); eq(s.next, null);
+});
+t("점검선: 이익(+10%)이면 정상", () => {
+  const s = L.accountStatus(1000, 1100, CPS);
+  eq(s.level, "ok"); eq(near(s.lossPct, 10), true);
+});
+
+// ── 2. 트레일링 스톱 ──
+const closes = [
+  { date: "2026-12-04", close: 1500 }, // 기준일 전 → 무시
+  { date: "2026-12-08", close: 1270 },
+  { date: "2026-12-09", close: 1320 },
+  { date: "2026-12-10", close: 1290 },
+];
+t("트레일링: 기준일 이후 최고 종가만 고점으로", () => eq(L.updateHigh(null, closes, "2026-12-08"), 1320));
+t("트레일링: 고점은 내려가지 않음 (저장 고점 1400 유지)", () => eq(L.updateHigh(1400, closes, "2026-12-08"), 1400));
+t("트레일링: 새 고점이 높으면 갱신", () => eq(L.updateHigh(1300, closes, "2026-12-08"), 1320));
+t("트레일링: 기준일 이후 데이터 없으면 저장 고점 유지", () => eq(L.updateHigh(1300, [], "2026-12-08"), 1300));
+t("트레일링: 기준일 이후 종가가 아직 없으면 기준일 직전 종가로 출발", () => eq(L.updateHigh(null, [{ date: "2026-12-04", close: 170 }, { date: "2026-12-07", close: 177.56 }], "2026-12-08"), 177.56));
+t("트레일링: 직전 종가로 출발한 뒤에도 저장 고점보다 낮으면 유지", () => eq(L.updateHigh(190, [{ date: "2026-12-07", close: 177.56 }], "2026-12-08"), 190));
+t("트레일링: -10% 경고선 / -15% 위반선 가격", () => {
+  const l = L.stopLines({ type: "trailing", warn_pct: -10, violate_pct: -15 }, 1000);
+  eq(l.warn, 900); eq(l.violate, 850);
+});
+t("트레일링: 경고선 없는 규칙(경고선 없는 규칙)", () => {
+  const l = L.stopLines({ type: "trailing", warn_pct: null, violate_pct: -10 }, 200);
+  eq(l.violate, 180); eq(l.warn, null);
+});
+t("트레일링: 고점 없으면 판정 불가", () => {
+  const l = L.stopLines({ type: "trailing", violate_pct: -10 }, null);
+  eq(L.stopStatus(l, 100, 100, false).level, "unknown");
+});
+
+// ── 3. 종목별 손절 판정 (종가 이탈 = 위반, 장중 이탈 = 주의) ──
+const fixed = L.stopLines({ type: "fixed", stop: 100000 }, null);
+t("손절: 종가가 손절선 아래 → 위반", () => eq(L.stopStatus(fixed, 99000, 101000, false).level, "violate"));
+t("손절: 종가는 위, 장중 현재가만 아래 → 주의", () => eq(L.stopStatus(fixed, 101000, 99500, true).level, "caution"));
+t("손절: 장 마감 후 현재가가 아래여도 종가 기준 판정(종가 위면 정상)", () => eq(L.stopStatus(fixed, 101000, 99500, false).level, "ok"));
+t("손절: 손절선과 같으면 이탈 아님(정상)", () => eq(L.stopStatus(fixed, 100000, 100000, true).level, "ok"));
+t("손절: 트레일링 경고선 아래 종가 → 경고", () => {
+  const l = L.stopLines({ type: "trailing", warn_pct: -10, violate_pct: -15 }, 1000);
+  eq(L.stopStatus(l, 880, 880, false).level, "warn");
+  eq(L.stopStatus(l, 840, 840, false).level, "violate");
+});
+t("손절: 손절선까지 거리(%)와 손절 시 손익(원화 환산)", () => {
+  eq(L.distancePct(90, 100), -10);
+  eq(L.lossAtStop(80, { avg_price: 100, qty: 4, currency: "USD" }, 1300), (80 - 100) * 4 * 1300);
+});
+t("손절: 손절선 하향 판정 (가격 내림 = 하향, 올림 = 아님, -10%→-15% = 하향)", () => {
+  eq(L.isLowering(100000, 95000), true);
+  eq(L.isLowering(100000, 105000), false);
+  eq(L.isLowering(-10, -15), true);
+  eq(L.isLowering(-15, -10), false);
+});
+
+// ── 4. 비중 상한 ──
+const rules = { holdings: [
+  { name: "A", symbol: "A", qty: 1, avg_price: 1, currency: "KRW", theme: "메모리" },
+  { name: "B", symbol: "B", qty: 1, avg_price: 1, currency: "KRW", theme: "메모리" },
+  { name: "C", symbol: "C", qty: 1, avg_price: 1, currency: "USD", theme: null },
+  { name: "S", symbol: "X1", qty: 1, avg_price: 1, currency: "USD", theme: null },
+] };
+// 평가금액: A 400, B 200, C 300(=$0.3×1000), S 100(=$0.1×1000) → 합계 1000
+const pos = L.positions(rules, { A: { price: 400 }, B: { price: 200 }, C: { price: 0.3 }, X1: { price: 0.1 } }, 1000);
+const limits = { themes: { "메모리": { max_pct: 50 } }, single_max_pct: 25, per_symbol: { X1: { max_pct: 10, warn_pct: 5 } } };
+const W = L.weightChecks(pos, limits);
+const get = (title) => W.find((w) => w.title === title);
+t("비중: 원화 환산 합계와 비중", () => { eq(pos.total, 1000); eq(pos.list[0].weight, 40); });
+t("비중: 메모리 합산 60% > 50% → 위반, 매도 필요액 200", () => {
+  const w = get("테마 합산 · 메모리");
+  eq(w.weight, 60); eq(w.level, "violate");
+  eq(w.sell, (600 - 0.5 * 1000) / (1 - 0.5)); // = 200 → 팔면 400/800 = 50%
+});
+t("비중: 단일 A 40% > 25% → 위반, 매도 후 정확히 25%", () => {
+  const w = get("A");
+  eq(w.level, "violate");
+  eq((400 - w.sell) / (1000 - w.sell) * 100, 25);
+});
+t("비중: X1 10% = 상한과 같음 → 위반 아님, 경고선 5% 초과 → 경고", () => {
+  const w = get("S");
+  eq(w.weight, 10); eq(w.level, "warn"); eq(w.sell, 0);
+});
+t("비중: 상한 이하 종목은 매도 필요액 0", () => eq(L.sellToLimit(200, 1000, 25), 0));
+t("비중: 환율 없으면 달러 종목은 계산에서 빠짐(missing)", () => {
+  const p2 = L.positions(rules, { A: { price: 400 }, B: { price: 200 }, C: { price: 0.3 }, X1: { price: 0.1 } }, null);
+  eq(p2.total, 600); eq(p2.missing.length, 2);
+});
+
+// ── 5. 메모리 신호 판정 ──
+const SIG = { weak: ["w1", "w2", "w3"], broken: ["b1", "b2", "b3"], weak_threshold: 2, broken_threshold: 1 };
+t("신호: 아무것도 없으면 보유", () => eq(L.signalVerdict(SIG, {}).label, "보유"));
+t("신호: 약화 1개면 아직 보유", () => eq(L.signalVerdict(SIG, { w1: { checked: true } }).label, "보유"));
+t("신호: 약화 2개 → 비중 축소 검토(경고)", () => {
+  const v = L.signalVerdict(SIG, { w1: { checked: true }, w3: { checked: true } });
+  eq(v.label, "비중 축소 검토"); eq(v.level, "warn");
+});
+t("신호: 훼손 1개 → 가격 무관 정리(위반), 약화보다 우선", () => {
+  const v = L.signalVerdict(SIG, { w1: { checked: true }, w2: { checked: true }, b2: { checked: true } });
+  eq(v.label, "가격 무관 정리"); eq(v.level, "violate");
+});
+t("신호: 체크 해제(false)는 세지 않음", () => eq(L.signalVerdict(SIG, { b1: { checked: false } }).label, "보유"));
+
+// ── 6. 시나리오 · 점검 주기 · 준수율 ──
+t("시나리오: 메모리 -50%, 나머지 0% → 평가금액 700, 원금 1000 대비 -30% → 1단계", () => {
+  const s = L.simulate(pos, "메모리", -50, 0, 1000, CPS);
+  eq(s.value, 700); eq(s.lossPct, -30); eq(s.stage.title, "1단계");
+});
+t("점검 주기: 7일 주기, 8일 지나면 지연", () => {
+  eq(L.reviewStatus({ every_days: 7 }, "2026-12-01", "2026-12-09").overdue, true);
+  eq(L.reviewStatus({ every_days: 7 }, "2026-12-02", "2026-12-09").overdue, false);
+  eq(L.reviewStatus({ every_days: 7 }, null, "2026-12-09").overdue, true);
+});
+t("준수율: 3건 중 2건 예 → 66.7%", () => {
+  const c = L.compliance([{ followed: "예" }, { followed: "아니오" }, { followed: "예" }]);
+  eq(c.n, 3); eq(c.yes, 2); eq(c.pct, 200 / 3);
+});
+
+// ── 결과 표시 ──
+const pass = results.filter((r) => r[0]).length;
+document.getElementById("sum").textContent = `통과 ${pass} / ${results.length}`;
+document.getElementById("sum").className = pass === results.length ? "ok" : "bad";
+results.forEach(([ok, name]) => {
+  const li = document.createElement("li");
+  li.className = ok ? "ok" : "bad";
+  li.textContent = (ok ? "✓ " : "✗ ") + name;
+  document.getElementById("out").append(li);
+});
+console.log("테스트결과: 통과 " + pass + " / " + results.length + (pass === results.length ? "" : " | 실패: " + results.filter((r) => !r[0]).map((r) => r[1]).join(" | ")));
+</script>
+</body>
+</html>

@@ -68,6 +68,7 @@
     { id: "l5", name: "네이버 증권", url: "https://finance.naver.com/" },
     { id: "l6", name: "ChatGPT", url: "https://chatgpt.com/" },
     { id: "l7", name: "유튜브", url: "https://www.youtube.com/" },
+    { id: "invest", name: "투자", url: "invest.html" },
   ];
   const links = () => Store.get("links", null) || DEFAULT_LINKS;
   // ── 대표 아이콘 ──
@@ -88,12 +89,17 @@
   BUILTIN["m.daum.net"] = BUILTIN["www.daum.net"]; // 모바일 다음 주소도 같은 아이콘
   BUILTIN["chat.openai.com"] = BUILTIN["openai.com"] = BUILTIN["chatgpt.com"]; // 예전 ChatGPT 주소도 같은 아이콘
   const COLORS = ["#4f6bd8", "#16a085", "#e67e22", "#8e44ad", "#d6336c", "#2c3e50", "#0f8b8d"];
+  // 투자 규칙 아이콘: 네이비 방패 + 체크 표시
+  const INVEST_ICON = '<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#1f2d55"/>' +
+    '<path d="M24 9l12 4.5v9c0 8-5.2 13.6-12 16.5-6.8-2.9-12-8.5-12-16.5v-9z" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/>' +
+    '<path d="M18 24.5l4.2 4.2 8-8.4" fill="none" stroke="#ffd166" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function iconFor(href, name) {
     const box = h("span", { class: "ql-icon" });
     let host = "";
     try { host = new URL(href).hostname; } catch {}
     const make = BUILTIN[host] || BUILTIN[host.replace(/^www\./, "")] || BUILTIN["www." + host];
     if (make) { box.innerHTML = make(); return box; }
+    if (/\/invest\.html$/.test(href)) { box.innerHTML = INVEST_ICON; return box; } // 투자 규칙 페이지 전용 아이콘
     // 첫 글자 동그라미 (이름마다 같은 색)
     const ch = (name || "?").trim().charAt(0).toUpperCase();
     const color = COLORS[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
@@ -111,7 +117,8 @@
     if (!bar) return;
     bar.innerHTML = "";
     links().forEach((l) => {
-      const href = App.safeUrl(l.url); // http(s) 주소만 허용 (위험한 주소 차단)
+      // http(s) 주소만 허용 (위험한 주소 차단). 같은 사이트의 페이지(예: invest.html)는 이 사이트 주소로 바꿔서 허용
+      const href = App.safeUrl(l.url) || (/^[\w-]+\.html$/.test(l.url) ? new URL(l.url, location.href).href : null);
       if (!href) return;
       bar.append(h("a", { class: "ql", href, target: "_blank", rel: "noopener noreferrer", title: `${l.name} · ${href}` },
         iconFor(href, l.name), h("span", { class: "ql-name", text: l.name })));
@@ -164,7 +171,17 @@
 
   // ── 시작 ──
   App.settingsExtras = [...(App.settingsExtras || []), ddaySection, linkSection];
-  window.addEventListener("DOMContentLoaded", () => { renderLinks(); refreshHero(); });
+  // 이미 링크를 저장해 둔 기기에도 '투자' 아이콘을 한 번만 추가 (지우면 다시 넣지 않음)
+  function addInvestLinkOnce() {
+    const saved = Store.get("links", null);
+    if (!saved || Store.get("links.investAdded", false)) return;
+    if (!saved.some((l) => l.id === "invest" || /invest\.html$/.test(l.url || ""))) {
+      saved.push({ id: "invest", name: "투자", url: "invest.html" });
+      Store.set("links", saved);
+    }
+    Store.set("links.investAdded", true);
+  }
+  window.addEventListener("DOMContentLoaded", () => { addInvestLinkOnce(); renderLinks(); refreshHero(); });
   App.on("sync-updated", () => { renderLinks(); refreshHero(); }); // 다른 기기에서 바뀌면 다시 그림
   App.on("daychange", refreshHero);
 })();
