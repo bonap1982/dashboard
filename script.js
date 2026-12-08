@@ -511,9 +511,26 @@ const App = (() => {
   const registry = {};
   function register(id, mod) { registry[id] = mod; }
 
+  // 새 버전 확인: 서버의 최신 페이지를 캐시 없이 받아 파일 버전(?v=)을 비교, 다르면 한 번만 새로고침
+  async function checkFresh() {
+    try {
+      const mine = (document.querySelector('script[src*="?v="]') || {}).src || "";
+      const cur = (mine.match(/\?v=(\w+)/) || [])[1];
+      if (!cur || location.protocol === "file:") return;
+      const html = await (await fetch(location.pathname + "?fresh=" + Date.now(), { cache: "no-store" })).text();
+      const latest = (html.match(/\?v=(\w+)/) || [])[1];
+      const key = "dash.freshReload";
+      if (latest && latest !== cur && sessionStorage.getItem(key) !== latest) {
+        sessionStorage.setItem(key, latest); // 같은 버전으로는 한 번만 (무한 새로고침 방지)
+        location.replace(location.pathname + "?v=" + latest + location.hash);
+      }
+    } catch { /* 인터넷이 끊겨도 그냥 지금 화면 사용 */ }
+  }
+
   function start() {
     Store.migrate();
     initTheme();
+    checkFresh();
     // 투자 규칙 페이지(invest.html): 테마·알림창·동기화 같은 공통 기능만 쓰고 대시보드 위젯은 그리지 않음
     if (document.body.dataset.page === "invest") {
       $("#modalClose").addEventListener("click", closeModal);
