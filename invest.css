@@ -214,3 +214,16 @@
 .iv-line .dot.down { fill: var(--down); }
 .iv-tip { position: absolute; top: 4px; transform: translateX(-50%); background: var(--ink); color: var(--card); font-size: 0.78rem; padding: 3px 8px; border-radius: 6px; white-space: nowrap; pointer-events: none; }
 .iv-prin { font-size: 1.05rem; }
+
+/* 트레이더 의견 (자동 계산) */
+.iv-op { display: inline-block; font-size: 0.78rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; background: var(--soft); color: var(--ink); cursor: help; }
+.iv-op.op-sell { background: var(--bad-bg); color: var(--bad); }
+.iv-op.op-reduce { background: var(--warn-bg); color: var(--warn); }
+.iv-op.op-trim { background: var(--warn-bg); color: var(--warn); }
+.iv-op.op-hold { background: var(--ok-bg); color: var(--ok); }
+.iv-opinion { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--soft); border-left: 4px solid var(--line); }
+.iv-opinion.op-sell { border-left-color: var(--bad); }
+.iv-opinion.op-reduce, .iv-opinion.op-trim { border-left-color: var(--warn); }
+.iv-opinion.op-hold { border-left-color: var(--ok); }
+.iv-opinion p { margin: 4px 0; }
+.iv-rule-list { margin: 4px 0 0; padding-left: 18px; line-height: 1.7; font-size: 0.9rem; }

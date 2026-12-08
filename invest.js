@@ -24,7 +24,8 @@
       { loss_pct: -45, title: "3단계 점검", level: "violate", action: "사전에 정한 정리 계획 실행" },
       { loss_pct: -50, title: "감내 한도", level: "violate", action: "감내 한도 도달" },
     ],
-    stop_rules: {},
+    // 자동 손절 규칙 (모든 종목 공통). 손절선 = 평단 기준과 최근 고점 기준 중 높은 쪽
+    auto_stop: { loss_pct: -8, loss_warn_pct: -5, trail_pct: -15, trail_warn_pct: -10, high_days: 60, rsi_hot: 70, take_profit_pct: 20 },
     weight_limits: { themes: { "메모리": { max_pct: 50 } }, single_max_pct: 25, per_symbol: {} },
     memory_signals: {
       theme: "메모리",
@@ -54,7 +55,9 @@
   // ─────────────────────────────────────────────────────────────
   const rules = () => {
     const saved = (Store.get("invest.rules", []) || []).find((x) => x.id === "rules");
-    return Object.assign({}, DEFAULT_RULES, saved ? saved.data : {});
+    const r = Object.assign({}, DEFAULT_RULES, saved ? saved.data : {});
+    r.auto_stop = Object.assign({}, DEFAULT_RULES.auto_stop, r.auto_stop || {}); // 빠진 값은 기본값으로
+    return r;
   };
   const saveRules = (data) => Store.set("invest.rules", [{ id: "rules", data }]);
   const stateList = () => Store.get("invest.state", []) || [];
@@ -200,14 +203,19 @@
     const principal = principalOf(r, fx);
     r.account.principal_krw = principal.total || 0; // 아래 계산들이 같은 값을 쓰도록
     const acct = L.accountStatus(r.account.principal_krw, pos.total, r.account_checkpoints);
-    const stops = pos.list.map((x) => {
-      const rule = (r.stop_rules || {})[x.symbol];
-      const high = rule && rule.type === "trailing" ? st("high:" + x.symbol) : null;
-      const lines = L.stopLines(rule, high ? high.value : null);
-      const status = rule ? L.stopStatus(lines, x.lastClose, x.price, x.open) : { level: "unknown", label: "손절 규칙 없음" };
-      return { pos: x, rule, high, lines, status, dist: L.distancePct(lines.violate, x.price), lossAt: L.lossAtStop(lines.violate, x, fx) };
-    });
     const weights = L.weightChecks(pos, r.weight_limits || {});
+    const cfg = r.auto_stop;
+    const stops = pos.list.map((x) => {
+      const q = prices[x.symbol] || {};
+      const closes = q.closes || [];
+      const hd = r.holdings.find((y) => y.symbol === x.symbol) || {};
+      const lines = L.autoStop(x.avg_price, closes, cfg, hd.buy_date || null);
+      const status = q.manual || !closes.length ? { level: "unknown", label: "판정 불가 · 시세 이력 없음" } : L.stopStatus(lines, x.lastClose, x.price, x.open);
+      const ind = L.indicators(closes, x.price);
+      const overWeight = weights.find((w) => w.symbol === x.symbol && w.level !== "ok");
+      const op = L.opinion({ status, plPct: x.plPct, price: x.price, ind, cfg, overWeight });
+      return { pos: x, lines, status, ind, op, dist: L.distancePct(lines.violate, x.price), lossAt: L.lossAtStop(lines.violate, x, fx) };
+    });
     const checks = Object.fromEntries([...(r.memory_signals.weak || []), ...(r.memory_signals.broken || [])].map((s) => [s, st("sig:" + s) || {}]));
     const signal = L.signalVerdict(r.memory_signals, checks);
     const reviews = (r.review_cycles || []).map((c) => ({ c, s: L.reviewStatus(c, (st("review:" + c.id) || {}).date, todayKey()) }));
@@ -218,7 +226,7 @@
     pos.missing.forEach((s) => alerts.push({ lv: "warn", text: `${s} 시세 없음 — 요약 탭에서 현재가를 직접 입력하세요`, tab: "summary" }));
     if (acct.stage) alerts.push({ lv: acct.level, text: `계좌 손실률 ${pct(acct.lossPct)} — ${acct.stage.title}(기준 ${acct.stage.loss_pct}%): ${acct.stage.action}`, tab: "account" });
     stops.filter((s) => ["violate", "warn", "caution"].includes(s.status.level))
-      .forEach((s) => alerts.push({ lv: s.status.level, text: `${s.pos.name} 손절 규칙 ${s.status.label} (손절선 ${px(s.lines.violate, s.pos.currency)})`, tab: "stops" }));
+      .forEach((s) => alerts.push({ lv: s.status.level, text: `${s.pos.name} 손절 ${s.status.label} (손절선 ${px(s.lines.violate, s.pos.currency)}) — 의견: ${s.op.title}`, tab: "stops" }));
     weights.filter((w) => w.level !== "ok")
       .forEach((w) => alerts.push({ lv: w.level, text: `${w.title} 비중 ${fmtNum(w.weight, 1)}% (${w.level === "violate" ? "상한" : "경고선"} ${w.level === "violate" ? w.max : w.warn}%)${w.sell ? ` — 약 ${won(w.sell)} 매도 필요` : ""}`, tab: "weights" }));
     if (signal.level !== "ok") alerts.push({ lv: signal.level, text: `메모리 신호표: ${signal.label} (약화 ${signal.nWeak} · 훼손 ${signal.nBroken})`, tab: "weights" });
@@ -337,12 +345,13 @@
         h("td", { class: "num" }, h("b", { class: updown(x.plPct), text: pct(x.plPct, 2) }), h("br"), h("small", { class: updown(plAmt), text: plAmt == null ? "" : `${plAmt > 0 ? "+" : ""}${won(plAmt)}` })),
         h("td", { class: "num", text: won(x.value) }),
         h("td", { class: "num", text: x.weight == null ? "—" : fmtNum(x.weight, 1) + "%" }),
-        h("td", null, s ? chip(s.status.level, s.status.level === "ok" ? "정상" : s.status.label.split(" · ")[0]) : null)));
+        h("td", null, s ? chip(s.status.level, s.status.level === "ok" ? "정상" : s.status.label.split(" · ")[0]) : null),
+        h("td", null, s ? h("span", { class: "iv-op op-" + s.op.action, title: s.op.text, text: s.op.title }) : null)));
     });
     p.append(h("div", { class: "iv-grid2" },
       h("div", { class: "iv-box" }, h("h3", { text: "종목별 현황" }),
         h("div", { class: "iv-scroll" }, h("table", { class: "iv-table" },
-          h("thead", null, h("tr", null, ["종목 (누르면 그래프)", "현재가", "평단", "수익률", "평가금액", "비중", "손절 판정"].map((t) => h("th", { text: t })))), tb)),
+          h("thead", null, h("tr", null, ["종목 (누르면 그래프)", "현재가", "평단", "수익률", "평가금액", "비중", "손절 판정", "의견"].map((t) => h("th", { text: t })))), tb)),
         h("p", { class: "muted small" }, fx ? `환율 ${fmtNum(fx, 2)}원${fxManual ? " (수동 입력)" : ""} 기준 원화 환산 · 장 중 1분마다 자동 갱신` : "환율을 불러오지 못했습니다: ", fx ? null : manualInput("FX", "KRW", "환율(원)"))),
       h("div", { class: "iv-box" }, h("h3", { text: "비중" }), donut(pos))));
 
@@ -562,61 +571,50 @@
   function renderStops() {
     const p = $("#tab-stops");
     p.replaceChildren();
+    const c = E.r.auto_stop;
+    p.append(h("div", { class: "iv-box iv-rulebox" },
+      h("h3", { text: "자동 손절 규칙 (모든 종목 공통)" }),
+      h("ul", { class: "iv-rule-list" },
+        h("li", null, h("b", { text: "손절선" }), ` = 평단 ${c.loss_pct}% 와 최근 ${c.high_days}거래일 최고 종가 ${c.trail_pct}% 중 높은 가격 → 종가가 이 아래면 '위반'`),
+        h("li", null, h("b", { text: "경고선" }), ` = 평단 ${c.loss_warn_pct}% 와 최고 종가 ${c.trail_warn_pct}% 중 높은 가격 → 종가가 이 아래면 '경고'`),
+        h("li", null, "장 중에만 선 아래로 내려오면 '주의'(종가 확인 후 판단)"),
+        h("li", null, `손실 중에는 평단 기준이, 크게 오른 뒤에는 고점 기준이 적용돼 이익을 지킵니다. 숫자는 ⚙ 규칙 설정에서 바꿀 수 있지만, 손절선을 낮추는 변경은 '규칙 위반'으로 기록됩니다.`))));
     E.stops.forEach((s) => {
-      const x = s.pos, rule = s.rule;
+      const x = s.pos;
+      const bd = (E.r.holdings.find((y) => y.symbol === x.symbol) || {}).buy_date;
+      const basis = s.lines.basis === "high" ? `${bd ? "매수 후" : "최근"} 고점 ${px(s.lines.high, x.currency)} 기준 ${c.trail_pct}%` : s.lines.basis === "avg" ? `평단 기준 ${c.loss_pct}%` : "—";
+      const broken = s.dist != null && s.dist > 0; // 현재가가 이미 손절선 아래
+      const nowPL = x.value != null && x.cost != null ? x.value - x.cost : null;
       const body = h("div", { class: "iv-stop-grid" },
         kv("현재가", px(x.price, x.currency) + (x.open ? " (장중)" : "")),
         kv("직전 확정 종가", px(x.lastClose, x.currency)),
         kv("손절선", px(s.lines.violate, x.currency)),
         kv("경고선", px(s.lines.warn, x.currency)),
-        kv("손절선까지", s.dist == null ? "—" : pct(s.dist, 2)),
-        kv("손절 시 손익(평단 대비)", s.lossAt == null ? "—" : (s.lossAt >= 0 ? "+" : "") + won(s.lossAt)),
-        rule && rule.type === "trailing" ? kv(`기준일(${rule.base_date}) 이후 최고 종가`, s.high
-          ? `${px(s.high.value, x.currency)} · ${s.high.date}${s.high.date < rule.base_date ? " (기준일 이후 종가가 아직 없어 직전 종가로 출발)" : ""}`
-          : "아직 없음") : null);
+        kv("적용 기준", basis),
+        kv("손절선까지", s.dist == null ? "—" : broken ? `이미 이탈 (손절선이 ${fmtNum(s.dist, 1)}% 위)` : `${pct(s.dist, 2)} 더 내리면 닿음`),
+        broken
+          ? kv("지금 정리 시 손익(평단 대비)", nowPL == null ? "—" : (nowPL >= 0 ? "+" : "") + won(nowPL))
+          : kv("손절선에서 정리 시 손익", s.lossAt == null ? "—" : (s.lossAt >= 0 ? "+" : "") + won(s.lossAt)),
+        kv("수익률", pct(x.plPct, 2)));
+      const op = s.op;
       p.append(h("div", { class: "iv-box iv-stop lv-" + s.status.level },
-        h("div", { class: "iv-stop-head" }, h("h3", { text: x.name }), h("small", { class: "muted", text: `${x.symbol} · ${rule ? (rule.type === "trailing" ? "트레일링 스톱" : "고정 손절선") : "규칙 없음"}` }), chip(s.status.level, s.status.label)),
-        body, rule ? stopEditor(x, rule) : h("p", { class: "muted small", text: "이 종목은 손절 규칙이 없습니다. ⚙ 규칙 설정의 stop_rules에 추가하세요." })));
+        h("div", { class: "iv-stop-head" }, nameBtn(x), h("small", { class: "muted", text: x.symbol }), chip(s.status.level, s.status.label)),
+        body,
+        h("div", { class: "iv-opinion op-" + op.action },
+          h("div", null, h("small", { class: "muted", text: "트레이더 의견 " }), h("b", { text: op.title })),
+          h("p", { text: op.text }),
+          op.why.length ? h("small", { class: "muted", text: "근거: " + op.why.join(" · ") }) : null)));
     });
+    p.append(h("p", { class: "muted small", text: "트레이더 의견은 정해 둔 규칙과 이동평균·RSI·수익률·비중으로 자동 계산한 참고 의견이며 투자 자문이 아닙니다." }));
     // 변경 이력
     const log = stoplog().slice().sort((a, b) => b.at - a.at);
-    p.append(h("div", { class: "iv-box" }, h("h3", { text: "손절선 변경 이력" }),
+    p.append(h("div", { class: "iv-box" }, h("h3", { text: "손절 규칙 변경 이력" }),
       log.length ? h("ul", { class: "iv-history" }, log.map((l) => h("li", { class: l.lowered ? "lv-text-violate" : "" },
         h("small", { class: "muted", text: fmtDateTime(l.at) + " · " }),
         `${l.name} ${l.field}: ${l.from} → ${l.to}`,
         l.lowered ? h("b", { text: l.applied ? " · 손절선 하향 (규칙 위반, 적용됨)" : " · 손절선 하향 시도 (규칙 위반, 취소)" }) : " · 상향"))) : h("p", { class: "muted small", text: "변경 이력이 없습니다." })));
   }
   const kv = (k, v) => h("div", { class: "iv-kv" }, h("small", { class: "muted", text: k }), h("b", { text: v }));
-
-  // 손절선 수정: 올리는 건 바로 적용, 내리는 건 '규칙 위반' 경고 후 확인해야 적용 (모두 이력에 기록)
-  function stopEditor(x, rule) {
-    const fields = rule.type === "fixed"
-      ? [["stop", "손절선 가격"]]
-      : [["violate_pct", "위반 기준(고점 대비 %)"], ...(rule.warn_pct != null ? [["warn_pct", "경고 기준(고점 대비 %)"]] : [])];
-    const inputs = fields.map(([f, label]) => [f, label, numInput(rule[f], { "aria-label": label })]);
-    const save = () => {
-      const r = rules();
-      const target = r.stop_rules[x.symbol];
-      let changed = false;
-      for (const [f, label, inp] of inputs) {
-        const nv = Number(unc(inp.value));
-        if (!isFinite(nv) || inp.value === "" || nv === target[f]) continue;
-        const lowered = L.isLowering(target[f], nv);
-        let applied = true;
-        if (lowered) {
-          applied = App.ask(`⚠ 손절선 하향 시도: 규칙 위반\n\n${x.name} ${label}: ${target[f]} → ${nv}\n'손절선을 아래로 옮기지 않는다'는 원칙에 어긋납니다.\n이 시도는 이력에 기록됩니다.\n\n그래도 변경할까요?`);
-        }
-        Store.set("invest.stoplog", [...stoplog(), { id: uid(), at: Date.now(), symbol: x.symbol, name: x.name, field: label, from: target[f], to: nv, lowered, applied }]);
-        if (applied) { target[f] = nv; changed = true; }
-      }
-      if (changed) saveRules(r);
-      renderAll();
-      showTab("stops");
-    };
-    return h("div", { class: "iv-edit" },
-      inputs.map(([f, label, inp]) => h("label", null, h("small", { class: "muted", text: label }), inp)),
-      h("button", { class: "btn", type: "button", text: "손절선 저장", onclick: save }));
-  }
 
   // ── 탭4. 비중 상한 · 메모리 신호표 ──
   function renderWeights() {
@@ -723,28 +721,27 @@
     for (const x of d.holdings) {
       if (!x.name || !x.symbol || !(x.qty > 0) || !(x.avg_price > 0) || !["KRW", "USD"].includes(x.currency)) return `보유 종목 항목이 올바르지 않습니다: ${JSON.stringify(x).slice(0, 80)}`;
       if (!/^[0-9A-Z.\-^=]{1,15}$/.test(x.symbol)) return `종목코드 형식 오류: ${x.symbol}`;
+      if (x.buy_date && !/^\d{4}-\d{2}-\d{2}$/.test(x.buy_date)) return `${x.name}: 매수일은 날짜(YYYY-MM-DD)로 적습니다`;
     }
     if (!d.account) d.account = { fx: { symbol: "KRW=X" } };
-    for (const [s, r] of Object.entries(d.stop_rules || {})) {
-      if (r.type === "fixed" && !(r.stop > 0)) return `${s}: 고정 손절선(stop)이 필요합니다`;
-      if (r.type === "trailing" && (!/^\d{4}-\d{2}-\d{2}$/.test(r.base_date || "") || !(r.violate_pct < 0))) return `${s}: 트레일링은 base_date(YYYY-MM-DD)와 음수 violate_pct가 필요합니다`;
-      if (!["fixed", "trailing"].includes(r.type)) return `${s}: type은 fixed 또는 trailing`;
+    // 자동 손절 규칙: 손절·경고 %는 음수, 기간·RSI는 양수
+    const A = d.auto_stop;
+    if (A) {
+      for (const f of ["loss_pct", "loss_warn_pct", "trail_pct", "trail_warn_pct"]) if (A[f] != null && !(A[f] < 0)) return "자동 손절 규칙의 % 는 음수로 적습니다 (예: -8)";
+      if (A.loss_warn_pct != null && A.loss_pct != null && A.loss_warn_pct <= A.loss_pct) return "평단 기준 경고(%)는 손절(%)보다 덜 내려간 값이어야 합니다 (예: 경고 -5, 손절 -8)";
+      if (A.trail_warn_pct != null && A.trail_pct != null && A.trail_warn_pct <= A.trail_pct) return "고점 기준 경고(%)는 손절(%)보다 덜 내려간 값이어야 합니다 (예: 경고 -10, 손절 -15)";
+      if (A.high_days != null && !(A.high_days >= 5)) return "고점을 찾는 기간은 5거래일 이상으로 적습니다";
     }
     return null;
   }
   // 저장 전에 기존 손절선과 비교: 내려가는 값이 있으면 경고하고 이력에 기록
-  function loweredStops(oldR, newR) {
-    const out = [];
-    Object.entries(newR.stop_rules || {}).forEach(([sym, nr]) => {
-      const or = (oldR.stop_rules || {})[sym];
-      if (!or) return;
-      const name = (newR.holdings.find((x) => x.symbol === sym) || {}).name || sym;
-      [["stop", "손절선 가격"], ["violate_pct", "위반 기준(%)"], ["warn_pct", "경고 기준(%)"]].forEach(([f, label]) => {
-        if (L.isLowering(or[f], nr[f])) out.push({ symbol: sym, name, field: label, from: or[f], to: nr[f] });
-      });
-    });
-    return out;
+  const AUTO_FIELDS = [["loss_pct", "평단 기준 손절(%)"], ["loss_warn_pct", "평단 기준 경고(%)"], ["trail_pct", "고점 기준 손절(%)"], ["trail_warn_pct", "고점 기준 경고(%)"]];
+  function stopChanges(oldR, newR) {
+    const o = oldR.auto_stop || {}, n = newR.auto_stop || {};
+    return AUTO_FIELDS.filter(([f]) => o[f] != null && n[f] != null && Number(o[f]) !== Number(n[f]))
+      .map(([f, label]) => ({ symbol: "ALL", name: "자동 손절 규칙", field: label, from: o[f], to: n[f], lowered: Number(n[f]) < Number(o[f]) }));
   }
+  const loweredStops = (oldR, newR) => stopChanges(oldR, newR).filter((c) => c.lowered);
   // 규칙 저장 공통: 검사 → 손절선 하향이면 경고·이력 → 상향도 이력 → 저장 (성공하면 true)
   function commitRules(d, cur, showMsg) {
     const err = validate(d);
@@ -755,14 +752,9 @@
       Store.set("invest.stoplog", [...stoplog(), ...low.map((l) => ({ id: uid(), at: Date.now(), ...l, lowered: true, applied }))]);
       if (!applied) { showMsg("저장을 취소했습니다 (하향 시도는 이력에 기록됨).", true); return false; }
     }
-    // 올라간 손절선도 이력에 기록
-    Object.entries(d.stop_rules || {}).forEach(([sym, nr]) => {
-      const or = (cur.stop_rules || {})[sym]; if (!or) return;
-      const name = (d.holdings.find((x) => x.symbol === sym) || {}).name || sym;
-      [["stop", "손절선 가격"], ["violate_pct", "위반 기준(%)"], ["warn_pct", "경고 기준(%)"]].forEach(([f, label]) => {
-        if (or[f] != null && nr[f] != null && Number(nr[f]) > Number(or[f])) Store.set("invest.stoplog", [...stoplog(), { id: uid(), at: Date.now(), symbol: sym, name, field: label, from: or[f], to: nr[f], lowered: false, applied: true }]);
-      });
-    });
+    // 올린(더 빡빡하게 한) 변경도 이력에 기록
+    const raised = stopChanges(cur, d).filter((c) => !c.lowered);
+    if (raised.length) Store.set("invest.stoplog", [...stoplog(), ...raised.map((c) => ({ id: uid(), at: Date.now(), ...c, applied: true }))]);
     saveRules(d);
     App.closeModal();
     App.toast("규칙 저장됨");
@@ -779,7 +771,8 @@
     // 화면에서 고치는 임시 사본
     const D = {
       buyFx: cur.account.buy_fx ?? "",
-      rows: (cur.holdings || []).map((x) => ({ ...clone(x), stop: clone((cur.stop_rules || {})[x.symbol] || { type: "none" }) })),
+      rows: (cur.holdings || []).map((x) => clone(x)),
+      auto: clone(cur.auto_stop),
       themes: Object.entries((cur.weight_limits || {}).themes || {}).map(([name, c]) => ({ name, max: c.max_pct, warn: c.warn_pct ?? "" })),
       single: (cur.weight_limits || {}).single_max_pct ?? "",
       singleWarn: (cur.weight_limits || {}).single_warn_pct ?? "",
@@ -836,18 +829,8 @@
       calcPrin();
 
       // ② 보유 종목 + 손절 방식
-      const hold = sec("② 보유 종목과 손절 규칙", "한국 주식 코드는 뒤에 .KS(코스피)·.KQ(코스닥)를 붙입니다. 예) 삼성전자 005930.KS, 미국은 MU처럼 영문 코드");
+      const hold = sec("② 보유 종목", "한국 주식은 6자리 숫자만 적어도 됩니다(예: 005930). 미국은 MU처럼 영문 코드. 손절선은 아래 '자동 손절 규칙'으로 모든 종목에 똑같이 계산합니다.");
       D.rows.forEach((r, i) => {
-        const stopBox = h("div", { class: "iv-frow" },
-          select("손절 방식", r.stop.type, [["none", "없음"], ["fixed", "고정 가격"], ["trailing", "트레일링 (고점 대비 %)"]], (v) => {
-            r.stop = v === "fixed" ? { type: "fixed", stop: "" } : v === "trailing" ? { type: "trailing", base_date: todayKey(), warn_pct: "", violate_pct: -10 } : { type: "none" };
-            draw();
-          }));
-        if (r.stop.type === "fixed") stopBox.append(field(`손절선 가격 (${r.currency === "KRW" ? "원" : "$"}) · 종가가 이 아래면 위반`, r.stop.stop, (v) => (r.stop.stop = v), { type: "number", step: "any" }));
-        if (r.stop.type === "trailing") stopBox.append(
-          field("기준일 (이날 이후 최고 종가가 고점)", r.stop.base_date, (v) => (r.stop.base_date = v), { type: "date" }),
-          field("경고 (고점 대비 %, 비우면 없음)", r.stop.warn_pct, (v) => (r.stop.warn_pct = v), { type: "number", step: "any", max: "0" }),
-          field("위반 (고점 대비 %)", r.stop.violate_pct, (v) => (r.stop.violate_pct = v), { type: "number", step: "any", max: "0" }));
         hold.append(h("div", { class: "iv-hold" },
           h("div", { class: "iv-hold-head" }, h("b", { text: `종목 ${i + 1}` }), delBtn(() => D.rows.splice(i, 1))),
           h("div", { class: "iv-frow" },
@@ -856,11 +839,24 @@
             field("수량 (주)", r.qty, (v) => (r.qty = v), { type: "number", min: "0", step: "any" }),
             field("평균단가", r.avg_price, (v) => (r.avg_price = v), { type: "number", min: "0", step: "any" }),
             select("통화", r.currency, [["KRW", "원 (KRW)"], ["USD", "달러 (USD)"]], (v) => { r.currency = v; draw(); }),
-            field("테마 (같은 테마끼리 비중 합산, 없으면 비움)", r.theme || "", (v) => (r.theme = v.trim() || null), { maxlength: "20" })),
-          stopBox));
+            field("테마 (같은 테마끼리 비중 합산, 없으면 비움)", r.theme || "", (v) => (r.theme = v.trim() || null), { maxlength: "20" }),
+            field("매수일 (선택 · 적으면 그날 이후 고점만 손절 기준에 씀)", r.buy_date || "", (v) => (r.buy_date = v || null), { type: "date" }))));
       });
-      hold.append(addBtn("+ 종목 추가", () => D.rows.push({ name: "", symbol: "", qty: "", avg_price: "", currency: "KRW", theme: null, stop: { type: "none" } })));
+      hold.append(addBtn("+ 종목 추가", () => D.rows.push({ name: "", symbol: "", qty: "", avg_price: "", currency: "KRW", theme: null })));
       body.append(hold);
+
+      // ②-1 자동 손절 규칙 (모든 종목 공통)
+      const A = D.auto;
+      body.append(sec("②-1 자동 손절 규칙 (모든 종목 공통)", "손절선 = 평단 기준과 최근 고점 기준 중 높은 가격. % 는 음수로 적습니다. 숫자를 더 작게(예: -8 → -10) 바꾸면 손절선을 낮추는 것이라 '규칙 위반'으로 기록됩니다.",
+        h("div", { class: "iv-frow" },
+          field("평단 기준 손절 (%)", A.loss_pct, (v) => (A.loss_pct = v), { type: "number" }),
+          field("평단 기준 경고 (%)", A.loss_warn_pct, (v) => (A.loss_warn_pct = v), { type: "number" }),
+          field("고점 기준 손절 (%)", A.trail_pct, (v) => (A.trail_pct = v), { type: "number" }),
+          field("고점 기준 경고 (%)", A.trail_warn_pct, (v) => (A.trail_warn_pct = v), { type: "number" })),
+        h("div", { class: "iv-frow" },
+          field("고점을 찾는 기간 (최근 거래일 수)", A.high_days, (v) => (A.high_days = v), { type: "number" }),
+          field("과열로 보는 RSI", A.rsi_hot, (v) => (A.rsi_hot = v), { type: "number" }),
+          field("일부 익절을 검토할 수익률 (%)", A.take_profit_pct, (v) => (A.take_profit_pct = v), { type: "number" }))));
 
       // ③ 비중 상한
       const wt = sec("③ 비중 상한", "계좌 평가금액 중 비중이 상한을 넘으면 '위반', 경고선을 넘으면 '경고'입니다.",
@@ -927,11 +923,6 @@
 
     // 입력값 → 규칙 객체
     function build() {
-      const stop_rules = {};
-      D.rows.forEach((r) => {
-        if (r.stop.type === "fixed") stop_rules[r.symbol] = { type: "fixed", stop: num(r.stop.stop) };
-        if (r.stop.type === "trailing") stop_rules[r.symbol] = { type: "trailing", base_date: r.stop.base_date, warn_pct: num(r.stop.warn_pct), violate_pct: num(r.stop.violate_pct) };
-      });
       const themes = {};
       D.themes.filter((t) => t.name).forEach((t) => { themes[t.name] = { max_pct: num(t.max), ...(num(t.warn) != null ? { warn_pct: num(t.warn) } : {}) }; });
       const per_symbol = {};
@@ -939,8 +930,9 @@
       return {
         ...cur,
         account: { fx: cur.account.fx || { symbol: "KRW=X" }, buy_fx: num(D.buyFx) }, // 투자원금은 저장하지 않고 매번 합산
-        holdings: D.rows.map((r) => ({ name: r.name.trim(), symbol: r.symbol, qty: num(r.qty), avg_price: num(r.avg_price), currency: r.currency, theme: r.theme || null })),
-        stop_rules,
+        holdings: D.rows.map((r) => ({ name: r.name.trim(), symbol: r.symbol, qty: num(r.qty), avg_price: num(r.avg_price), currency: r.currency, theme: r.theme || null, ...(r.buy_date ? { buy_date: r.buy_date } : {}) })),
+        stop_rules: {}, // 종목별 손절선은 쓰지 않음 (자동 규칙)
+        auto_stop: Object.fromEntries(Object.entries(D.auto).map(([k, v]) => [k, num(v)])),
         weight_limits: { themes, single_max_pct: num(D.single), ...(num(D.singleWarn) != null ? { single_warn_pct: num(D.singleWarn) } : {}), per_symbol },
         account_checkpoints: D.cps.map((c) => ({ ...c, loss_pct: num(c.loss_pct) })),
         memory_signals: { ...D.sig, weak_threshold: num(D.sig.weak_threshold) || 2, broken_threshold: num(D.sig.broken_threshold) || 1 },
@@ -1021,7 +1013,6 @@
     const btn = $("#ivRefresh");
     btn.disabled = true;
     await loadPrices(force);
-    updateHighs(priceTable().prices);
     renderAll();
     btn.disabled = false;
     clearTimeout(timer);
