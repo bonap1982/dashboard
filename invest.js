@@ -228,7 +228,7 @@
     $("#tab-summary").replaceChildren(h("div", { class: "iv-empty" },
       h("h2", { text: "처음 오셨네요" }),
       h("p", { text: "보유 종목, 평단, 투자원금, 손절선 같은 개인 정보는 공개 코드에 넣지 않고, 이 화면에서 한 번 입력하면 브라우저와 내 동기화 서버에만 저장됩니다." }),
-      h("p", { class: "muted", text: "규칙 설정에 JSON을 붙여넣고 저장하면 바로 점검이 시작됩니다. 동기화가 켜진 기기라면 다른 기기에도 자동으로 들어갑니다." }),
+      h("p", { class: "muted", text: "규칙 설정에서 보유 종목(이름·코드·수량·평단)과 손절 방식을 칸에 입력하고 저장하면 바로 점검이 시작됩니다. 동기화가 켜진 기기라면 다른 기기에도 자동으로 들어갑니다." }),
       h("button", { class: "btn primary", type: "button", text: "⚙ 규칙 설정 열기", onclick: openRules })));
   }
 
@@ -564,34 +564,220 @@
     });
     return out;
   }
+  // 규칙 저장 공통: 검사 → 손절선 하향이면 경고·이력 → 상향도 이력 → 저장 (성공하면 true)
+  function commitRules(d, cur, showMsg) {
+    const err = validate(d);
+    if (err) { showMsg(err, true); return false; }
+    const low = loweredStops(cur, d);
+    if (low.length) {
+      const applied = App.ask("⚠ 손절선 하향 시도: 규칙 위반\n\n" + low.map((l) => `${l.name} ${l.field}: ${l.from} → ${l.to}`).join("\n") + "\n\n'손절선을 아래로 옮기지 않는다'는 원칙에 어긋납니다. 이 시도는 이력에 기록됩니다.\n그래도 저장할까요?");
+      Store.set("invest.stoplog", [...stoplog(), ...low.map((l) => ({ id: uid(), at: Date.now(), ...l, lowered: true, applied }))]);
+      if (!applied) { showMsg("저장을 취소했습니다 (하향 시도는 이력에 기록됨).", true); return false; }
+    }
+    // 올라간 손절선도 이력에 기록
+    Object.entries(d.stop_rules || {}).forEach(([sym, nr]) => {
+      const or = (cur.stop_rules || {})[sym]; if (!or) return;
+      const name = (d.holdings.find((x) => x.symbol === sym) || {}).name || sym;
+      [["stop", "손절선 가격"], ["violate_pct", "위반 기준(%)"], ["warn_pct", "경고 기준(%)"]].forEach(([f, label]) => {
+        if (or[f] != null && nr[f] != null && Number(nr[f]) > Number(or[f])) Store.set("invest.stoplog", [...stoplog(), { id: uid(), at: Date.now(), symbol: sym, name, field: label, from: or[f], to: nr[f], lowered: false, applied: true }]);
+      });
+    });
+    saveRules(d);
+    App.closeModal();
+    App.toast("규칙 저장됨");
+    refresh(true);
+    return true;
+  }
+
+  // ── 규칙 설정 (입력 칸 화면) ──
+  //   보유 종목 · 손절 방식 · 비중 상한 · 계좌 점검선 · 신호표 · 점검 주기 · 실행 원칙을 칸마다 입력
   function openRules() {
+    const cur = rules();
+    const clone = (o) => JSON.parse(JSON.stringify(o));
+    const num = (v) => (v === "" || v == null || !isFinite(Number(v)) ? null : Number(v));
+    // 화면에서 고치는 임시 사본
+    const D = {
+      principal: cur.account.principal_krw || "",
+      rows: (cur.holdings || []).map((x) => ({ ...clone(x), stop: clone((cur.stop_rules || {})[x.symbol] || { type: "none" }) })),
+      themes: Object.entries((cur.weight_limits || {}).themes || {}).map(([name, c]) => ({ name, max: c.max_pct, warn: c.warn_pct ?? "" })),
+      single: (cur.weight_limits || {}).single_max_pct ?? "",
+      singleWarn: (cur.weight_limits || {}).single_warn_pct ?? "",
+      per: Object.entries((cur.weight_limits || {}).per_symbol || {}).map(([symbol, c]) => ({ symbol, max: c.max_pct, warn: c.warn_pct ?? "" })),
+      cps: clone(cur.account_checkpoints || []),
+      sig: clone(cur.memory_signals),
+      cycles: clone(cur.review_cycles || []),
+      principles: (cur.principles || []).join("\n"),
+      presets: (cur.simulator_presets || []).join(", "),
+      cache: cur.price_cache_minutes,
+    };
+    const body = h("div", { class: "iv-rules" });
+    const msg = h("p", { class: "small" });
+    const showMsg = (t, bad) => { msg.className = "small " + (bad ? "lv-text-violate" : ""); msg.textContent = t; msg.scrollIntoView({ block: "nearest" }); };
+
+    // 작은 입력칸 도우미: 값이 바뀌면 바로 임시 사본에 반영
+    const field = (label, value, set, attrs = {}) => {
+      const inp = h("input", { type: attrs.type || "text", value: value ?? "", ...attrs, "aria-label": label });
+      inp.oninput = () => set(inp.value);
+      return h("label", { class: "iv-f" + (attrs.wide ? " wide" : "") }, h("small", { text: label }), inp);
+    };
+    const select = (label, value, options, set) => {
+      const s = h("select", { "aria-label": label }, options.map(([v, t]) => h("option", { value: v, text: t, selected: String(v) === String(value) })));
+      s.onchange = () => set(s.value);
+      return h("label", { class: "iv-f" }, h("small", { text: label }), s);
+    };
+    const sec = (title, help, ...kids) => h("section", { class: "iv-fsec" }, h("h4", { text: title }), help ? h("p", { class: "small muted", text: help }) : null, ...kids);
+    const delBtn = (fn) => h("button", { class: "icon-btn small", type: "button", title: "삭제", text: "✕", onclick: () => { fn(); draw(); } });
+    const addBtn = (text, fn) => h("button", { class: "tool-btn", type: "button", text, onclick: () => { fn(); draw(); } });
+
+    function draw() {
+      body.replaceChildren();
+      body.append(h("p", { class: "small muted", text: "칸을 고친 뒤 맨 아래 '저장'을 누르세요. 이 내용은 공개 코드에 들어가지 않고 이 브라우저와 내 동기화 서버에만 저장됩니다." }));
+
+      // ① 계좌
+      body.append(sec("① 계좌", "투자원금을 기준으로 계좌 손실률을 계산합니다.",
+        h("div", { class: "iv-frow" }, field("투자원금 (원)", D.principal, (v) => (D.principal = v), { type: "number", min: "0", step: "1" }))));
+
+      // ② 보유 종목 + 손절 방식
+      const hold = sec("② 보유 종목과 손절 규칙", "한국 주식 코드는 뒤에 .KS(코스피)·.KQ(코스닥)를 붙입니다. 예) 삼성전자 005930.KS, 미국은 MU처럼 영문 코드");
+      D.rows.forEach((r, i) => {
+        const stopBox = h("div", { class: "iv-frow" },
+          select("손절 방식", r.stop.type, [["none", "없음"], ["fixed", "고정 가격"], ["trailing", "트레일링 (고점 대비 %)"]], (v) => {
+            r.stop = v === "fixed" ? { type: "fixed", stop: "" } : v === "trailing" ? { type: "trailing", base_date: todayKey(), warn_pct: "", violate_pct: -10 } : { type: "none" };
+            draw();
+          }));
+        if (r.stop.type === "fixed") stopBox.append(field(`손절선 가격 (${r.currency === "KRW" ? "원" : "$"}) · 종가가 이 아래면 위반`, r.stop.stop, (v) => (r.stop.stop = v), { type: "number", step: "any" }));
+        if (r.stop.type === "trailing") stopBox.append(
+          field("기준일 (이날 이후 최고 종가가 고점)", r.stop.base_date, (v) => (r.stop.base_date = v), { type: "date" }),
+          field("경고 (고점 대비 %, 비우면 없음)", r.stop.warn_pct, (v) => (r.stop.warn_pct = v), { type: "number", step: "any", max: "0" }),
+          field("위반 (고점 대비 %)", r.stop.violate_pct, (v) => (r.stop.violate_pct = v), { type: "number", step: "any", max: "0" }));
+        hold.append(h("div", { class: "iv-hold" },
+          h("div", { class: "iv-hold-head" }, h("b", { text: `종목 ${i + 1}` }), delBtn(() => D.rows.splice(i, 1))),
+          h("div", { class: "iv-frow" },
+            field("이름", r.name, (v) => (r.name = v), { maxlength: "40" }),
+            field("종목코드", r.symbol, (v) => (r.symbol = v.trim().toUpperCase()), { maxlength: "15" }),
+            field("수량 (주)", r.qty, (v) => (r.qty = v), { type: "number", min: "0", step: "any" }),
+            field("평균단가", r.avg_price, (v) => (r.avg_price = v), { type: "number", min: "0", step: "any" }),
+            select("통화", r.currency, [["KRW", "원 (KRW)"], ["USD", "달러 (USD)"]], (v) => { r.currency = v; draw(); }),
+            field("테마 (같은 테마끼리 비중 합산, 없으면 비움)", r.theme || "", (v) => (r.theme = v.trim() || null), { maxlength: "20" })),
+          stopBox));
+      });
+      hold.append(addBtn("+ 종목 추가", () => D.rows.push({ name: "", symbol: "", qty: "", avg_price: "", currency: "KRW", theme: null, stop: { type: "none" } })));
+      body.append(hold);
+
+      // ③ 비중 상한
+      const wt = sec("③ 비중 상한", "계좌 평가금액 중 비중이 상한을 넘으면 '위반', 경고선을 넘으면 '경고'입니다.",
+        h("div", { class: "iv-frow" },
+          field("모든 종목 공통 상한 (%)", D.single, (v) => (D.single = v), { type: "number", step: "any" }),
+          field("공통 경고선 (%, 비우면 없음)", D.singleWarn, (v) => (D.singleWarn = v), { type: "number", step: "any" })));
+      wt.append(h("p", { class: "small", text: "테마 합산 상한" }));
+      D.themes.forEach((t, i) => wt.append(h("div", { class: "iv-frow" },
+        field("테마 이름", t.name, (v) => (t.name = v.trim()), { maxlength: "20" }),
+        field("상한 (%)", t.max, (v) => (t.max = v), { type: "number", step: "any" }),
+        field("경고선 (%, 선택)", t.warn, (v) => (t.warn = v), { type: "number", step: "any" }),
+        delBtn(() => D.themes.splice(i, 1)))));
+      wt.append(addBtn("+ 테마 상한 추가", () => D.themes.push({ name: "", max: 50, warn: "" })));
+      wt.append(h("p", { class: "small", text: "종목별 예외 상한 (공통 상한 대신 적용)" }));
+      D.per.forEach((t, i) => wt.append(h("div", { class: "iv-frow" },
+        select("종목", t.symbol, [["", "선택"], ...D.rows.filter((r) => r.symbol).map((r) => [r.symbol, `${r.name || r.symbol} (${r.symbol})`])], (v) => (t.symbol = v)),
+        field("상한 (%)", t.max, (v) => (t.max = v), { type: "number", step: "any" }),
+        field("경고선 (%, 선택)", t.warn, (v) => (t.warn = v), { type: "number", step: "any" }),
+        delBtn(() => D.per.splice(i, 1)))));
+      wt.append(addBtn("+ 종목별 예외 추가", () => D.per.push({ symbol: "", max: 10, warn: "" })));
+      body.append(wt);
+
+      // ④ 계좌 점검선
+      const cp = sec("④ 계좌 점검선", "투자원금 대비 손실률이 이 선에 닿으면 해당 행동을 크게 보여 줍니다. 손실률은 음수로 적습니다 (예: -25).");
+      D.cps.forEach((c, i) => cp.append(h("div", { class: "iv-frow" },
+        field("손실률 (%)", c.loss_pct, (v) => (c.loss_pct = v), { type: "number", step: "any", max: "0" }),
+        field("이름", c.title, (v) => (c.title = v), { maxlength: "30" }),
+        field("행동", c.action, (v) => (c.action = v), { maxlength: "100", wide: true }),
+        select("등급", c.level || "warn", [["warn", "경고 (노랑)"], ["violate", "위반 (빨강)"]], (v) => (c.level = v)),
+        delBtn(() => D.cps.splice(i, 1)))));
+      cp.append(addBtn("+ 점검선 추가", () => D.cps.push({ loss_pct: -30, title: "", action: "", level: "warn" })));
+      body.append(cp);
+
+      // ⑤ 신호표
+      const area = (label, value, set) => { const t = h("textarea", { rows: "3", "aria-label": label }); t.value = value; t.oninput = () => set(t.value); return h("label", { class: "iv-f wide" }, h("small", { text: label }), t); };
+      body.append(sec("⑤ 논리 신호표", "한 줄에 신호 하나씩 적습니다.",
+        h("div", { class: "iv-frow" },
+          field("신호표 이름(테마)", D.sig.theme || "", (v) => (D.sig.theme = v.trim()), { maxlength: "20" }),
+          field("약화 신호 몇 개 이상이면 '비중 축소 검토'", D.sig.weak_threshold, (v) => (D.sig.weak_threshold = v), { type: "number", min: "1", step: "1" }),
+          field("훼손 신호 몇 개 이상이면 '가격 무관 정리'", D.sig.broken_threshold, (v) => (D.sig.broken_threshold = v), { type: "number", min: "1", step: "1" })),
+        h("div", { class: "iv-frow" },
+          area("약화 신호", (D.sig.weak || []).join("\n"), (v) => (D.sig.weak = v.split("\n").map((s) => s.trim()).filter(Boolean))),
+          area("훼손 신호", (D.sig.broken || []).join("\n"), (v) => (D.sig.broken = v.split("\n").map((s) => s.trim()).filter(Boolean))))));
+
+      // ⑥ 점검 주기 · 원칙 · 기타
+      const cy = sec("⑥ 점검 주기", "마지막 완료일로부터 이 일수가 지나면 '점검 지연'으로 표시합니다.");
+      D.cycles.forEach((c, i) => cy.append(h("div", { class: "iv-frow" },
+        field("이름", c.title, (v) => (c.title = v), { maxlength: "50", wide: true }),
+        field("주기 (일)", c.every_days, (v) => (c.every_days = v), { type: "number", min: "1", step: "1" }),
+        delBtn(() => D.cycles.splice(i, 1)))));
+      cy.append(addBtn("+ 점검 주기 추가", () => D.cycles.push({ id: "c" + uid(), title: "", every_days: 30 })));
+      body.append(cy);
+      body.append(sec("⑦ 실행 원칙 · 기타", null,
+        area("실행 원칙 (한 줄에 하나)", D.principles, (v) => (D.principles = v)),
+        h("div", { class: "iv-frow" },
+          field("시뮬레이터 버튼 (%, 쉼표로 구분)", D.presets, (v) => (D.presets = v)),
+          field("시세 캐시 (분)", D.cache, (v) => (D.cache = v), { type: "number", min: "1", step: "1" }))));
+
+      body.append(msg, h("div", { class: "iv-row iv-sticky" },
+        h("button", { class: "btn primary", type: "button", text: "저장", onclick: save }),
+        h("button", { class: "btn", type: "button", text: "취소", onclick: App.closeModal }),
+        h("button", { class: "btn", type: "button", text: "고급: 코드(JSON)로 보기 · 백업", onclick: openRulesJson })));
+    }
+
+    // 입력값 → 규칙 객체
+    function build() {
+      const stop_rules = {};
+      D.rows.forEach((r) => {
+        if (r.stop.type === "fixed") stop_rules[r.symbol] = { type: "fixed", stop: num(r.stop.stop) };
+        if (r.stop.type === "trailing") stop_rules[r.symbol] = { type: "trailing", base_date: r.stop.base_date, warn_pct: num(r.stop.warn_pct), violate_pct: num(r.stop.violate_pct) };
+      });
+      const themes = {};
+      D.themes.filter((t) => t.name).forEach((t) => { themes[t.name] = { max_pct: num(t.max), ...(num(t.warn) != null ? { warn_pct: num(t.warn) } : {}) }; });
+      const per_symbol = {};
+      D.per.filter((t) => t.symbol).forEach((t) => { per_symbol[t.symbol] = { max_pct: num(t.max), ...(num(t.warn) != null ? { warn_pct: num(t.warn) } : {}) }; });
+      return {
+        ...cur,
+        account: { ...cur.account, principal_krw: num(D.principal) },
+        holdings: D.rows.map((r) => ({ name: r.name.trim(), symbol: r.symbol, qty: num(r.qty), avg_price: num(r.avg_price), currency: r.currency, theme: r.theme || null })),
+        stop_rules,
+        weight_limits: { themes, single_max_pct: num(D.single), ...(num(D.singleWarn) != null ? { single_warn_pct: num(D.singleWarn) } : {}), per_symbol },
+        account_checkpoints: D.cps.map((c) => ({ ...c, loss_pct: num(c.loss_pct) })),
+        memory_signals: { ...D.sig, weak_threshold: num(D.sig.weak_threshold) || 2, broken_threshold: num(D.sig.broken_threshold) || 1 },
+        review_cycles: D.cycles.filter((c) => c.title).map((c) => ({ ...c, every_days: num(c.every_days) || 7 })),
+        principles: D.principles.split("\n").map((s) => s.trim()).filter(Boolean),
+        simulator_presets: D.presets.split(",").map((s) => num(s.trim())).filter((v) => v != null),
+        price_cache_minutes: num(D.cache) || 5,
+      };
+    }
+    function save() {
+      const d = build();
+      // 입력 칸 기준의 추가 검사 (쉬운 말 안내)
+      const bad = D.rows.findIndex((r) => !r.name.trim() || !r.symbol || !(num(r.qty) > 0) || !(num(r.avg_price) > 0));
+      if (bad >= 0) { showMsg(`종목 ${bad + 1}: 이름, 종목코드, 수량, 평균단가를 모두 입력하세요.`, true); return; }
+      const dup = d.holdings.map((x) => x.symbol).find((s, i, a) => a.indexOf(s) !== i);
+      if (dup) { showMsg(`종목코드 ${dup}가 두 번 들어 있습니다.`, true); return; }
+      if (d.account_checkpoints.some((c) => !(c.loss_pct < 0) || !c.title)) { showMsg("계좌 점검선은 이름과 음수 손실률(예: -25)이 필요합니다.", true); return; }
+      if (Object.values(d.weight_limits.themes).concat(Object.values(d.weight_limits.per_symbol)).some((c) => !(c.max_pct > 0)) || !(d.weight_limits.single_max_pct > 0)) { showMsg("비중 상한은 0보다 큰 숫자여야 합니다.", true); return; }
+      commitRules(d, cur, showMsg);
+    }
+    draw();
+    App.openModal("⚙ 규칙 설정", body, { wide: true, noFocus: true });
+  }
+
+  // ── 고급: 코드(JSON)로 보기 · 백업 내보내기/불러오기 ──
+  function openRulesJson() {
     const cur = rules();
     const ta = h("textarea", { class: "iv-json", spellcheck: "false", "aria-label": "규칙 JSON" });
     ta.value = JSON.stringify(cur, null, 2);
     const msg = h("p", { class: "small" });
+    const showMsg = (t, bad) => { msg.className = "small " + (bad ? "lv-text-violate" : ""); msg.textContent = t; };
     const save = () => {
       let d;
-      try { d = JSON.parse(ta.value); } catch (e) { msg.className = "small lv-text-violate"; msg.textContent = "JSON 형식 오류: " + e.message; return; }
-      const err = validate(d);
-      if (err) { msg.className = "small lv-text-violate"; msg.textContent = err; return; }
-      const low = loweredStops(cur, d);
-      let applied = true;
-      if (low.length) {
-        applied = App.ask("⚠ 손절선 하향 시도: 규칙 위반\n\n" + low.map((l) => `${l.name} ${l.field}: ${l.from} → ${l.to}`).join("\n") + "\n\n이 시도는 이력에 기록됩니다. 그래도 저장할까요?");
-        Store.set("invest.stoplog", [...stoplog(), ...low.map((l) => ({ id: uid(), at: Date.now(), ...l, lowered: true, applied }))]);
-        if (!applied) { msg.className = "small lv-text-violate"; msg.textContent = "저장을 취소했습니다 (하향 시도는 이력에 기록됨)."; return; }
-      }
-      // 올라간 손절선도 이력에 기록
-      Object.entries(d.stop_rules || {}).forEach(([sym, nr]) => {
-        const or = (cur.stop_rules || {})[sym]; if (!or) return;
-        [["stop", "손절선 가격"], ["violate_pct", "위반 기준(%)"], ["warn_pct", "경고 기준(%)"]].forEach(([f, label]) => {
-          if (or[f] != null && nr[f] != null && Number(nr[f]) > Number(or[f])) Store.set("invest.stoplog", [...stoplog(), { id: uid(), at: Date.now(), symbol: sym, name: sym, field: label, from: or[f], to: nr[f], lowered: false, applied: true }]);
-        });
-      });
-      saveRules(d);
-      App.closeModal();
-      App.toast("규칙 저장됨");
-      refresh(true);
+      try { d = JSON.parse(ta.value); } catch (e) { showMsg("JSON 형식 오류: " + e.message, true); return; }
+      commitRules(d, cur, showMsg);
     };
     const exportAll = () => {
       const data = { exported: new Date().toISOString(), rules: rules(), state: stateList(), trades: trades(), stoplog: stoplog() };
@@ -604,22 +790,23 @@
         const d = JSON.parse(await file.files[0].text());
         const r = d.rules || d; // 백업 파일 전체 또는 규칙만
         const err = validate(r);
-        if (err) { msg.className = "small lv-text-violate"; msg.textContent = "불러오기 실패: " + err; return; }
+        if (err) { showMsg("불러오기 실패: " + err, true); return; }
         ta.value = JSON.stringify(r, null, 2);
         if (d.rules && App.ask("백업의 기록(고점·신호·매매 기록·손절 이력)도 함께 불러올까요? 지금 기록은 백업 내용으로 바뀝니다.")) {
           Store.set("invest.state", d.state || []); Store.set("invest.trades", d.trades || []); Store.set("invest.stoplog", d.stoplog || []);
         }
-        msg.className = "small"; msg.textContent = "불러왔습니다. 내용을 확인하고 '저장'을 누르세요.";
-      } catch (e) { msg.className = "small lv-text-violate"; msg.textContent = "파일을 읽지 못했습니다: " + e.message; }
+        showMsg("불러왔습니다. 내용을 확인하고 '저장'을 누르세요.");
+      } catch (e) { showMsg("파일을 읽지 못했습니다: " + e.message, true); }
     };
-    App.openModal("⚙ 규칙 설정", h("div", { class: "iv-rules" },
-      h("p", { class: "small muted", text: "요구사항의 rules.json과 같은 내용입니다. 숫자만 바꾸고 저장하면 바로 반영됩니다. 이 내용은 공개 코드에 들어가지 않고 이 브라우저와 내 동기화 서버에만 저장됩니다." }),
+    App.openModal("⚙ 규칙 설정 · 고급 (코드)", h("div", { class: "iv-rules" },
+      h("p", { class: "small muted", text: "같은 규칙을 코드(JSON) 형식으로 보여 줍니다. 한꺼번에 붙여넣거나 백업할 때 씁니다. 보통은 '쉬운 입력 화면'을 쓰세요." }),
       ta, msg,
       h("div", { class: "iv-row" },
         h("button", { class: "btn primary", type: "button", text: "저장", onclick: save }),
+        h("button", { class: "btn", type: "button", text: "← 쉬운 입력 화면", onclick: openRules }),
         h("button", { class: "btn", type: "button", text: "백업 파일 내보내기", onclick: exportAll }),
         h("button", { class: "btn", type: "button", text: "파일 불러오기", onclick: () => file.click() }), file),
-      h("p", { class: "small muted", text: "기기 간 동기화는 대시보드 ⚙ 설정 → 기기 간 동기화에서 켭니다. 켜져 있으면 규칙과 기록도 함께 동기화됩니다. 이메일·텔레그램 알림은 서버 기능이 필요해 아직 꺼져 있습니다(notify.enabled = false)." })));
+      h("p", { class: "small muted", text: "기기 간 동기화는 대시보드 ⚙ 설정 → 기기 간 동기화에서 켭니다. 켜져 있으면 규칙과 기록도 함께 동기화됩니다. 이메일·텔레그램 알림은 서버 기능이 필요해 아직 꺼져 있습니다." })), { wide: true });
   }
 
   // ─────────────────────────────────────────────────────────────

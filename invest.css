@@ -163,3 +163,16 @@
   .iv-card b { font-size: 1.1rem; }
   .iv-stage-action { font-size: 1.05rem; }
 }
+
+/* 규칙 설정 (입력 칸 화면) */
+.iv-fsec { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 0 0 12px; }
+.iv-fsec h4 { margin: 0 0 4px; font-size: 0.98rem; color: var(--navy); }
+.iv-fsec > p { margin: 0 0 8px; }
+.iv-frow { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: flex-end; margin-bottom: 8px; }
+.iv-f { display: flex; flex-direction: column; gap: 3px; flex: 1 1 130px; min-width: 0; }
+.iv-f.wide { flex: 3 1 240px; }
+.iv-f small { color: var(--muted); font-size: 0.74rem; line-height: 1.3; }
+.iv-f input, .iv-f select, .iv-f textarea { width: 100%; min-width: 0; }
+.iv-hold { background: var(--soft); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+.iv-hold-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.iv-sticky { position: sticky; bottom: 0; background: var(--card); padding: 10px 0; border-top: 1px solid var(--line); margin-bottom: 0; }
