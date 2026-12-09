@@ -349,7 +349,7 @@
 /* 부동산 표: 투자·거주 두 표의 칸 너비를 똑같이 고정 */
 .re-table { min-width: 1040px; table-layout: fixed; }
 .re-table td, .re-table th { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.re-table td:first-child { white-space: normal; }
+.re-table td:first-child { white-space: nowrap; } /* 단지명 한 줄 (넘치면 … , 마우스를 올리면 전체) */
 /* 표 안의 작은 글자 버튼 (세금·비용 계산 보기) */
 /* 세후 순이익 계산 창: 항목 이름은 한 줄, 요율 설명은 줄바꿈 */
 .re-calc { min-width: 640px; table-layout: fixed; }

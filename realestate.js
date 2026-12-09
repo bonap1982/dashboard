@@ -226,8 +226,9 @@ window.RealEstate = (() => {
       h("div", { class: "iv-todo-row" }, h("span", { class: "iv-todo-tags" }, chip(t.lv, t.tag)), h("b", { text: t.title }), h("span", { class: "iv-todo-act", text: t.action })))));
   }
   // 단지 | 전용면적 | 평형 세 칸 (단지 칸 아래 작은 글씨는 동·호)
-  const nameCell = (x) => [h("td", null, h("b", { text: label(x) }), subOf(x) ? [h("br"), h("small", { class: "muted", text: subOf(x) })] : null),
-    h("td", { class: "num", text: areaTxt(x) }), h("td", { class: "num", text: pyTxt(x) })];
+  const nameCell = (x) => { const top = x.complex || x.name, sub = [x.complex ? x.region : "", x.unit].filter(Boolean).join(" · "); // 거주 형태는 보증금·월세 칸에
+    return [h("td", { class: "re-name", title: [place(x), subOf(x)].filter(Boolean).join(" · ") }, h("b", { text: top }), sub ? [h("br"), h("small", { class: "muted", text: sub })] : null),
+    h("td", { class: "num", text: areaTxt(x) }), h("td", { class: "num", text: pyTxt(x) })]; };
   // 투자 / 거주 표: 두 표의 칸 순서·너비를 똑같이 맞춤
   const COLS = [18, 8, 5, 11, 9, 6, 11, 9, 17, 6]; // 칸 너비(%): 단지·면적·평형·시세·매입가·대출·보증금·월세·순이익·확인 (합 100)
   const sm = (text, cls = "muted") => h("small", { class: cls, text });
@@ -474,10 +475,13 @@ window.RealEstate = (() => {
       if (missing.length) throw new Error(`이 기기에 아직 '${missing.map((x) => x.name).join(", ")}'이(가) 없습니다. 동기화가 끝난 뒤(잠시 후) 다시 열어 주세요`);
       const noPrice = add.filter((x) => !x.merge && !x.history && !(x.tenant ? Number(x.my_deposit) > 0 || Number(x.my_rent) > 0 : Number(x.price) > 0));
       if (noPrice.length) throw new Error(`시세가 없는 아파트는 넣을 수 없습니다: ${noPrice.map((x) => x.name).join(", ")}`);
-      const lines = add.map((x) => `· [${x.history ? "거주 이력" : x.purpose}] ${label(x)}${cur.items.some((y) => y.name === x.name) ? " (고침)" : " (추가)"}`);
+      const key = (v) => String(v || "").replace(/\s/g, "");
+      const sameHome = (x, y) => y.name === x.name || (x.history && !y.history && key(x.complex) && (key(y.complex) === key(x.complex) || key(y.name).includes(key(x.complex))));
+      const lines = add.map((x) => { const old = cur.items.find((y) => sameHome(x, y));
+        return `· [${x.history ? "거주 이력" : x.purpose}] ${label(x)}${old ? (x.history && !old.history ? " (지금 사는 곳 → 지난 이력으로 바꿈)" : " (고침)") : " (추가)"}`; });
       if (!window.confirm("부동산 탭에 아래 내용을 넣을까요?\n\n" + lines.join("\n"))) return false;
       const merged = add.map((x) => { const old = cur.items.find((y) => y.name === x.name); const { merge, ...v } = x; return merge && old ? { ...old, ...v } : v; });
-      const items = cur.items.filter((y) => !add.some((x) => x.name === y.name)).concat(merged);
+      const items = cur.items.filter((y) => !add.some((x) => sameHome(x, y))).concat(merged);
       save({ ...cur, items });
       Store.set("invest.zone", "realestate");
       setTimeout(() => App.toast("부동산 내용을 넣었습니다"), 300);
