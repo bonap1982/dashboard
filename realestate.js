@@ -47,12 +47,17 @@ window.RealEstate = (() => {
   function evaluate() {
     const d = read(), day = keyOf(today());
     const items = d.items.map((x) => {
-      const price = n0(x.price), buy = n0(x.buy_price) + n0(x.costs), loan = n0(x.loan), dep = x.purpose === "투자" ? n0(x.deposit) : 0;
-      const rent = x.purpose === "투자" ? n0(x.rent) : 0;
+      // 임대 계약 만료일이 지나면 '만료 후 조건'으로 계산 (예: 전세 → 반전세 전환)
+      const inv = x.purpose === "투자", hasNext = inv && x.lease_end && (x.next_deposit != null || x.next_rent != null);
+      const switched = hasNext && day >= x.lease_end;
+      const leftDays = hasNext && !switched ? Math.round((new Date(x.lease_end) - new Date(day)) / 864e5) : null;
+      const price = n0(x.price), buy = n0(x.buy_price) + n0(x.costs), loan = n0(x.loan);
+      const dep = inv ? n0(switched && x.next_deposit != null ? x.next_deposit : x.deposit) : 0;
+      const rent = inv ? n0(switched && x.next_rent != null ? x.next_rent : x.rent) : 0;
       const equity = price - loan - dep, pl = price && buy ? price - buy : null, cash = buy - loan - dep;
       const interest = loan * n0(x.loan_rate) / 100 / 12; // 월 이자
       const ageDays = x.price_date ? Math.floor((new Date(day) - new Date(x.price_date)) / 864e5) : null;
-      return { ...x, price, buy, loan, dep, rent, equity, pl, plPct: pl != null ? (pl / buy) * 100 : null, cash,
+      return { ...x, hasNext, switched, leftDays, price, buy, loan, dep, rent, equity, pl, plPct: pl != null ? (pl / buy) * 100 : null, cash,
         roe: pl != null && cash > 0 ? (pl / cash) * 100 : null, // 내 돈 대비 수익률
         ltv: price ? (loan / price) * 100 : null, jeonse: price && dep ? (dep / price) * 100 : null,
         interest, netMonthly: rent - interest, yieldPct: cash > 0 && rent ? ((rent - interest) * 12 / cash) * 100 : null, ageDays };
@@ -70,6 +75,11 @@ window.RealEstate = (() => {
         alerts.push({ lv: "warn", tag: `LTV ${fmtNum(x.ltv, 0)}%`, title: x.name, action: `대출이 시세의 ${d.ltv_warn_pct}% 이상 · 금리·상환 계획 점검` });
       if (x.purpose === "투자" && x.jeonse != null && x.jeonse >= d.jeonse_warn_pct)
         alerts.push({ lv: "warn", tag: `전세가율 ${fmtNum(x.jeonse, 0)}%`, title: x.name, action: `보증금이 시세의 ${d.jeonse_warn_pct}% 이상 · 시세 하락 시 보증금 반환 위험` });
+      if (x.leftDays != null && x.leftDays <= 90) {
+        const dd = n0(x.next_deposit) - n0(x.deposit);
+        alerts.push({ lv: "warn", tag: `계약 만료 D-${x.leftDays}`, title: x.name,
+          action: `${x.lease_end} 만료 → 보증금 ${eok(n0(x.next_deposit ?? x.deposit))}${x.next_rent ? ` · 월세 ${won(x.next_rent)}` : ""}${dd > 0 ? ` (보증금 ${eok(dd)} 더 받음)` : dd < 0 ? ` (보증금 ${eok(-dd)} 돌려줌)` : ""} · 계약서·확정일자·전입 확인` });
+      }
       if (x.purpose === "투자" && x.rent && x.netMonthly < 0)
         alerts.push({ lv: "warn", tag: "월세 < 이자", title: x.name, action: `월세 ${won(x.rent)} < 월 이자 ${won(x.interest)} · 매달 ${won(-x.netMonthly)} 부족` });
     });
@@ -122,7 +132,9 @@ window.RealEstate = (() => {
         h("td", { class: "num" }, h("b", { class: updown(x.pl), text: pct(x.plPct) }), h("br"), h("small", { class: updown(x.pl), text: x.pl == null ? "" : `${x.pl >= 0 ? "+" : ""}${eok(x.pl)}` })),
         h("td", { class: "num" }, h("span", { text: x.loan ? eok(x.loan) : "—" }), h("br"), h("small", { class: "muted", text: x.loan && x.loan_rate ? `${fmtNum(x.loan_rate, 2)}% · 월 ${won(x.interest)}` : "" })),
       ];
-      if (isInv) cells.push(h("td", { class: "num" }, h("span", { text: x.dep ? eok(x.dep) : "—" }), h("br"), h("small", { class: "muted", text: x.jeonse ? `전세가율 ${fmtNum(x.jeonse, 0)}%` : "" })));
+      if (isInv) cells.push(h("td", { class: "num" }, h("span", { text: x.dep ? eok(x.dep) : "—" }), h("br"),
+        x.leftDays != null ? h("small", { class: "lv-text-warn", text: `${x.lease_end.slice(2).replace(/-/g, ".")} → ${eok(n0(x.next_deposit ?? x.deposit))}${x.next_rent ? ` · 월 ${fmtNum(x.next_rent / 1e4, 0)}만` : ""}` })
+          : h("small", { class: "muted", text: x.jeonse ? `전세가율 ${fmtNum(x.jeonse, 0)}%` : "" })));
       cells.push(h("td", { class: "num" }, h("b", { text: eok(x.equity) }), h("br"), h("small", { class: "muted", text: isInv && x.roe != null ? `내 돈 대비 ${pct(x.roe)}` : "" })));
       if (isInv) cells.push(h("td", { class: "num" }, x.rent ? [h("span", { class: updown(x.netMonthly), text: `${x.netMonthly >= 0 ? "+" : ""}${won(x.netMonthly)}` }), h("br"), h("small", { class: "muted", text: x.yieldPct != null ? `연 ${fmtNum(x.yieldPct, 1)}%` : "" })] : h("span", { class: "muted", text: "—" })));
       else cells.push(h("td", { class: "num", text: x.ltv != null && x.loan ? fmtNum(x.ltv, 0) + "%" : "—" }));
@@ -201,6 +213,9 @@ window.RealEstate = (() => {
             field("대출 금리 (%, 선택)", x.loan_rate, (v) => (x.loan_rate = v), { num: true }),
             inv ? field("세입자 보증금 (원)", x.deposit, (v) => (x.deposit = v), { num: true }) : null,
             inv ? field("월세 (원, 선택)", x.rent, (v) => (x.rent = v), { num: true }) : null,
+            inv ? field("임대 계약 만료일 (선택)", x.lease_end, (v) => (x.lease_end = v), { type: "date" }) : null,
+            inv ? field("만료 후 보증금 (원, 선택)", x.next_deposit, (v) => (x.next_deposit = v), { num: true }) : null,
+            inv ? field("만료 후 월세 (원, 선택)", x.next_rent, (v) => (x.next_rent = v), { num: true }) : null,
             field("시세 확인 링크 (선택, https://…)", x.link, (v) => (x.link = v), { wide: true, ph: "비우면 네이버 검색" })),
           h("button", { class: "tool-btn", type: "button", text: "✕ 이 아파트 삭제", onclick: () => { if (App.ask(`${x.name || "이 아파트"}를 목록에서 지울까요?`)) { D.items.splice(i, 1); draw(); } } })));
       });
@@ -218,6 +233,7 @@ window.RealEstate = (() => {
       const items = D.items.map((x) => ({ name: String(x.name || "").trim(), purpose: PURPOSES.includes(x.purpose) ? x.purpose : "거주",
         area: num(x.area), price: num(x.price), price_date: x.price_date || "", buy_price: num(x.buy_price), buy_date: x.buy_date || "", costs: num(x.costs),
         loan: num(x.loan), loan_rate: num(x.loan_rate), deposit: x.purpose === "투자" ? num(x.deposit) : null, rent: x.purpose === "투자" ? num(x.rent) : null,
+        lease_end: x.purpose === "투자" ? x.lease_end || "" : "", next_deposit: x.purpose === "투자" ? num(x.next_deposit) : null, next_rent: x.purpose === "투자" ? num(x.next_rent) : null,
         link: String(x.link || "").trim() }));
       const bad = items.find((x) => !x.name || !(x.price > 0));
       if (bad) { msg.className = "small lv-text-violate"; msg.textContent = `${bad.name || "이름 없는 아파트"}: 단지명과 현재 시세를 넣어 주세요.`; return; }
@@ -252,7 +268,8 @@ window.RealEstate = (() => {
       const cur = read();
       const lines = add.map((x) => `· [${x.purpose} 목적] ${x.name}${cur.items.some((y) => y.name === x.name) ? " (고침)" : " (추가)"}`);
       if (!window.confirm("부동산 탭에 아래 내용을 넣을까요?\n\n" + lines.join("\n"))) return false;
-      const items = cur.items.filter((y) => !add.some((x) => x.name === y.name)).concat(add);
+      const merged = add.map((x) => { const old = cur.items.find((y) => y.name === x.name); const { merge, ...v } = x; return merge && old ? { ...old, ...v } : v; });
+      const items = cur.items.filter((y) => !add.some((x) => x.name === y.name)).concat(merged);
       save({ ...cur, items });
       Store.set("invest.zone", "realestate");
       setTimeout(() => App.toast("부동산 내용을 넣었습니다"), 300);
