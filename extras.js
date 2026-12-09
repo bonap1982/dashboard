@@ -90,9 +90,11 @@
   BUILTIN["chat.openai.com"] = BUILTIN["openai.com"] = BUILTIN["chatgpt.com"]; // 예전 ChatGPT 주소도 같은 아이콘
   const COLORS = ["#4f6bd8", "#16a085", "#e67e22", "#8e44ad", "#d6336c", "#2c3e50", "#0f8b8d"];
   // 투자 현황 아이콘: 네이비 방패 + 체크 표시
+  // 투자 현황 페이지 아이콘: 동전 더미 + 원화(₩) 동전
   const INVEST_ICON = '<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#1f2d55"/>' +
-    '<path d="M24 9l12 4.5v9c0 8-5.2 13.6-12 16.5-6.8-2.9-12-8.5-12-16.5v-9z" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/>' +
-    '<path d="M18 24.5l4.2 4.2 8-8.4" fill="none" stroke="#ffd166" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    '<g fill="#e0a526" stroke="#1f2d55" stroke-width="1.6"><ellipse cx="17" cy="35" rx="9" ry="3.6"/><ellipse cx="17" cy="30.5" rx="9" ry="3.6"/><ellipse cx="17" cy="26" rx="9" ry="3.6"/></g>' +
+    '<circle cx="30" cy="22" r="11" fill="#ffd166" stroke="#1f2d55" stroke-width="1.6"/><circle cx="30" cy="22" r="8.2" fill="none" stroke="#e0a526" stroke-width="1.4"/>' +
+    '<path d="M25.4 17l2.3 10 2.3-7 2.3 7 2.3-10M24.6 21h10.8" fill="none" stroke="#1f2d55" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function iconFor(href, name) {
     const box = h("span", { class: "ql-icon" });
     let host = "";

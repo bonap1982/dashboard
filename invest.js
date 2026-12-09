@@ -324,8 +324,9 @@
     const { pos, stops, fx, fxManual } = E;
     const wrap = $("#ivHold");
     wrap.replaceChildren();
-    const head = h("div", { class: "iv-hrow iv-hhead", "aria-hidden": "true" },
-      ["종목", "현재가", "수익률", "비중", "판정", "다음 단계", ""].map((t, i) => h("span", { class: "c" + i, text: t })));
+    const head = h("div", { class: "iv-hline iv-hheadrow", "aria-hidden": "true" },
+      h("div", { class: "iv-hhead" }, ["종목", "현재가", "수익률", "비중", "판정", "다음 단계", ""].map((t, i) => h("span", { class: "c" + i, text: t }))),
+      h("span", { class: "iv-gcol", text: "그래프" }));
     const list = h("div", { class: "iv-hlist", role: "list" }, head);
     pos.list.forEach((x) => {
       const s = stops.find((y) => y.pos.symbol === x.symbol) || {};
@@ -340,6 +341,7 @@
       const price = !q ? manualInput(x.symbol, x.currency)
         : [h("b", { text: px(x.price, x.currency) }), q.chgPct != null ? h("small", { class: updown(q.chgPct), text: `${q.chgPct > 0 ? "▲" : q.chgPct < 0 ? "▼" : ""} ${fmtNum(Math.abs(q.chgPct), 2)}%${q.manual ? " (수동)" : ""}` }) : h("small", { class: "muted", text: q.manual ? "수동 입력" : "" })];
       const row = h("div", { class: "iv-hrow" + (open ? " open" : "") + " lv-" + (s.status ? s.status.level : "unknown"), role: "listitem", "data-sym": x.symbol },
+        h("div", { class: "iv-hline" },
         h("button", { class: "iv-hmain", type: "button", "aria-expanded": String(open), onclick: () => { openSym = open ? null : x.symbol; renderHoldings(); } },
           h("span", { class: "c0" }, h("b", { text: x.name }), h("small", { class: "muted", text: `${x.symbol} · ${fmtNum(x.qty, x.qty % 1 ? 2 : 0)}주` })),
           h("span", { class: "c1" }, ...[].concat(price)),
@@ -347,7 +349,8 @@
           h("span", { class: "c3" }, h("b", { text: x.weight == null ? "—" : fmtNum(x.weight, 1) + "%" })),
           h("span", { class: "c4" }, s.status ? chip(s.status.level, s.status.label) : null),
           h("span", { class: "c5" }, ...next),
-          h("span", { class: "c6 iv-chev", "aria-hidden": "true", text: open ? "⌃" : "⌄" })));
+          h("span", { class: "c6 iv-chev", "aria-hidden": "true", text: open ? "⌃" : "⌄" })),
+        h("span", { class: "iv-gcol" }, h("button", { class: "tool-btn", type: "button", title: `${x.name} 가격 그래프`, text: "📈", onclick: () => openChart(x) }))));
       if (open) {
         const i = s.ind || {};
         row.append(h("div", { class: "iv-hdetail" },
@@ -360,13 +363,12 @@
             fact("RSI(14)", i.rsi == null ? "—" : fmtNum(i.rsi, 0)),
             g && g.nextStop ? fact(`${g.nextStop.n}차 손절선`, `${px(g.nextStop.price, x.currency)} (${g.nextStop.lv}%)`) : null,
             g && g.nextTake ? fact(`${g.nextTake.n}차 익절선`, `${px(g.nextTake.price, x.currency)} (+${g.nextTake.lv}%)`) : null,
-            g && g.sell != null ? fact("이번 단계 수량", `약 ${fmtNum(g.sell, g.sell % 1 ? 2 : 0)}주`) : null),
-          h("button", { class: "btn", type: "button", text: "📈 그래프 보기", onclick: () => openChart(x) })));
+            g && g.sell != null ? fact("이번 단계 수량", `약 ${fmtNum(g.sell, g.sell % 1 ? 2 : 0)}주`) : null)));
       }
       list.append(row);
     });
     wrap.append(h("div", { class: "iv-box" },
-      h("div", { class: "iv-box-head" }, h("h3", { text: "보유 종목" }), h("small", { class: "muted", text: "줄을 누르면 이유·지표·그래프" })),
+      h("div", { class: "iv-box-head" }, h("h3", { text: "보유 종목" }), h("small", { class: "muted", text: "줄을 누르면 이유·지표, 📈는 가격 그래프" })),
       list,
       h("p", { class: "muted small" }, fx ? `환율 ${fmtNum(fx, 2)}원${fxManual ? " (수동 입력)" : ""} 기준 원화 환산` : "환율을 불러오지 못했습니다: ", fx ? null : manualInput("FX", "KRW", "환율(원)"))));
   }
