@@ -34,7 +34,9 @@ window.Pension = (() => {
   function read() {
     const own = ownRow(), r = rulesRow();
     const p = (own && own.data) || (r && r.data && r.data.pension) || {}; // 새 칸이 없으면 예전 위치에서 읽음
-    return { ...DEFAULT, ...p, rebalance: { ...DEFAULT.rebalance, ...(p.rebalance || {}) }, kpi: { ...DEFAULT.kpi, ...(p.kpi || {}) } };
+    // 평가금액이 0인(미보유) 상품은 보이지 않게 뺌
+    const products = (p.products || []).filter((x) => x && Number(x.value) > 0);
+    return { ...DEFAULT, ...p, products, rebalance: { ...DEFAULT.rebalance, ...(p.rebalance || {}) }, kpi: { ...DEFAULT.kpi, ...(p.kpi || {}) } };
   }
   function save(p) {
     Store.set("invest.pension", [{ id: "pension", data: p }]);
@@ -293,7 +295,7 @@ window.Pension = (() => {
       body.replaceChildren(h("p", { class: "small muted", text: "증권사 앱 값을 보고 고친 뒤 맨 아래 '저장'을 누르세요. 이 내용은 공개 코드에 들어가지 않고 이 브라우저와 내 동기화 서버에만 저장됩니다." }));
       body.append(sec("① 기준일", "평가금액을 확인한 날짜", h("div", { class: "iv-frow" }, field("기준일", D.as_of, (v) => (D.as_of = v), { type: "date" }))));
       // 상품
-      const pr = sec("② 상품", "평가금액이 0이면 '미보유'로 표시하고 비중 계산에서 뺍니다. 수익률은 투자원금이 있으면 자동 계산합니다.");
+      const pr = sec("② 상품", "평가금액이 0인(미보유) 상품은 저장할 때 지워집니다. 수익률은 투자원금이 있으면 자동 계산합니다.");
       D.products.forEach((x, i) => pr.append(h("div", { class: "iv-hold" },
         h("div", { class: "iv-hold-head" }, h("b", { text: `상품 ${i + 1}` }), h("button", { class: "icon-btn small", type: "button", title: "삭제", text: "✕", onclick: () => { D.products.splice(i, 1); draw(); } })),
         h("div", { class: "iv-frow" },
@@ -352,6 +354,9 @@ window.Pension = (() => {
         value: num(x.value) || 0, principal: num(x.principal), return_pct: num(x.return_pct) }));
       const bad = products.findIndex((x) => !x.name || x.value < 0);
       if (bad >= 0) { showMsg(`상품 ${bad + 1}: 상품명과 평가금액을 확인하세요.`, true); return; }
+      const removed = products.filter((x) => !(x.value > 0)).length;
+      if (removed && !App.ask(`평가금액이 0인 상품 ${removed}개는 지워집니다. 저장할까요?`)) return;
+      products.splice(0, products.length, ...products.filter((x) => x.value > 0)); // 미보유 상품 삭제
       const targets = {};
       D.asset_classes.forEach((c) => { const v = num(D.targets[c]); if (v != null) targets[c] = v; });
       const out = { ...D, products, targets, as_of: D.as_of || "",
@@ -383,11 +388,14 @@ window.Pension = (() => {
       const src = decode(m[2]);
       const pen = m[1] === "setup" ? src.pension : src;
       const stock = m[1] === "setup" ? src.stock : null;
+      const mons = m[1] === "setup" && Array.isArray(src.months) ? src.months.filter((x) => /^\d{4}-\d{2}$/.test(x.month) && x.value > 0) : null; // 월말 기록
+      if (!pen && !stock && !(mons && mons.length)) throw new Error("넣을 내용이 없습니다");
       if (pen && (!Array.isArray(pen.products) || !pen.products.length)) throw new Error("퇴직연금 상품 목록이 없습니다");
       if (stock && (!Array.isArray(stock.holdings) || !stock.holdings.length)) throw new Error("주식 보유 종목이 없습니다");
       const lines = [];
       if (stock) lines.push(`· 주식 보유 종목 ${stock.holdings.length}개: ${stock.holdings.map((x) => x.name).join(", ")}`);
       if (pen) lines.push(`· 퇴직연금 상품 ${pen.products.length}개${pen.as_of ? ` (${pen.as_of} 기준)` : ""}`);
+      if (mons && mons.length) lines.push(`· 퇴직연금 월말 기록 ${mons.length}개월 (${mons[0].month} ~ ${mons[mons.length - 1].month})`);
       if (!window.confirm("아래 내용으로 다시 설정할까요?\n\n" + lines.join("\n") + "\n\n지금 저장된 같은 항목은 이 내용으로 바뀝니다.")) return;
       if (stock) {
         const r = rulesRow();
@@ -399,6 +407,7 @@ window.Pension = (() => {
         const cur = read();
         save({ ...cur, as_of: pen.as_of || cur.as_of, products: pen.products, ...(pen.kpi ? { kpi: { ...cur.kpi, ...pen.kpi } } : {}) });
       }
+      if (mons) mons.forEach((x) => setSt("pm:" + x.month, { value: x.value, return_pct: x.return_pct ?? null }));
       Store.set("invest.zone", stock ? "total" : "pension");
       setTimeout(() => App.toast("다시 설정했습니다"), 300);
     } catch (e) {
