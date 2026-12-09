@@ -70,7 +70,10 @@
     { id: "l7", name: "유튜브", url: "https://www.youtube.com/" },
     { id: "invest", name: "투자", url: "invest.html" },
   ];
-  const links = () => Store.get("links", null) || DEFAULT_LINKS;
+  // 순서는 링크마다 순번(pos)으로 저장 → 순서도 기기 간 동기화됨 (예전엔 목록 자리만 바뀌어 동기화되지 않았음)
+  const links = () => { const a = Store.get("links", null) || DEFAULT_LINKS;
+    return a.map((x, i) => [x, i]).sort((p, q) => (p[0].pos ?? 1e3 + p[1]) - (q[0].pos ?? 1e3 + q[1])).map((v) => v[0]); };
+  const withPos = (arr) => arr.map((x, i) => ({ ...x, pos: i }));
   // ── 대표 아이콘 ──
   // 자주 쓰는 사이트는 직접 그린 아이콘(회사 망에서도 항상 보임), 그 밖의 사이트는 로고를 받아오고
   // 못 받으면 이름 첫 글자 동그라미로 대신합니다. 아이콘 그림은 아래 고정된 문자열만 사용합니다.
@@ -135,7 +138,7 @@
 
   function linkSection() {
     const sec = h("div", { class: "set-section" });
-    const save = (arr) => { Store.set("links", arr); draw(); renderLinks(); };
+    const save = (arr) => { Store.set("links", withPos(arr)); draw(); renderLinks(); };
     const draw = () => {
       sec.innerHTML = "";
       sec.append(h("h4", { text: "빠른 링크" }));
@@ -186,7 +189,13 @@
     }
     Store.set("links.investAdded", true);
   }
-  window.addEventListener("DOMContentLoaded", () => { addInvestLinkOnce(); renderLinks(); refreshHero(); });
-  App.on("sync-updated", () => { renderLinks(); refreshHero(); }); // 다른 기기에서 바뀌면 다시 그림
+  // 순번이 없는 예전 목록: PC(마우스 기기)에서 연 순서를 기준으로 한 번 매김 → 휴대폰은 동기화로 같은 순서를 받음
+  function fixLinkOrder() {
+    const saved = Store.get("links", null);
+    if (!saved || !saved.some((x) => x.pos == null) || !matchMedia("(pointer: fine)").matches) return;
+    Store.set("links", withPos(links()));
+  }
+  window.addEventListener("DOMContentLoaded", () => { addInvestLinkOnce(); fixLinkOrder(); renderLinks(); refreshHero(); });
+  App.on("sync-updated", () => { fixLinkOrder(); renderLinks(); refreshHero(); }); // 다른 기기에서 바뀌면 다시 그림
   App.on("daychange", refreshHero);
 })();
