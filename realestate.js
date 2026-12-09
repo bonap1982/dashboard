@@ -61,6 +61,19 @@ window.RealEstate = (() => {
     if (p < 5e7) f = Math.min(f, 25e4); else if (p < 2e8) f = Math.min(f, 80e4);
     return f * 1.1;
   }
+  const pc = (r, d = 2) => `${fmtNum(r * 100, d).replace(/\.?0+$/, "")}%`;
+  // 취득세 요율 문구
+  function acqRateTxt(p, area) {
+    const r = acqTaxAuto(p, area).rate;
+    const band = p <= 6e8 ? "6억 이하 1%" : p <= 9e8 ? `6억 초과~9억 이하 (가액×2/3억 − 3)% = ${pc(r)}` : "9억 초과 3%";
+    return `${band} + 지방교육세 (취득세의 10%)${area > 85 ? " + 농어촌특별세 0.2% (85㎡ 초과)" : ""}`;
+  }
+  // 중개보수 요율 문구
+  function feeRateTxt(p) {
+    const t = p < 5e7 ? "5천만원 미만 0.6% (한도 25만원)" : p < 2e8 ? "5천만~2억 미만 0.5% (한도 80만원)" : p < 9e8 ? "2억~9억 미만 0.4%"
+      : p < 12e8 ? "9억~12억 미만 0.5%" : p < 15e8 ? "12억~15억 미만 0.6%" : "15억 이상 0.7%";
+    return `${t} + 부가세 10% (상한요율)`;
+  }
   // 재산세 추정 (공시가격 ≈ 시세 69%, 공정시장가액비율 60%, 재산세 + 도시지역분 + 지방교육세)
   function propTaxAuto(price) {
     const base = price * 0.69 * 0.6;
@@ -97,20 +110,26 @@ window.RealEstate = (() => {
     const base1 = Math.max(0, income / owners - (income > 0 ? BASIC_DED : 0));
     const sur = mode === "중과20" ? 0.2 : mode === "중과30" ? 0.3 : 0;
     let tax1, rateTxt;
-    if (yrs < 1) { tax1 = base1 * 0.7; rateTxt = "단기 70% (1년 미만)"; }
-    else if (yrs < 2) { tax1 = base1 * 0.6; rateTxt = "단기 60% (2년 미만)"; }
-    else { const b = BRACKETS.find(([lim]) => base1 <= lim); tax1 = base1 * (b[1] + sur) - b[2]; rateTxt = `누진 ${Math.round((b[1] + sur) * 100)}% − 누진공제 ${eok(b[2])}`; }
+    if (yrs < 1) { tax1 = base1 * 0.7; rateTxt = "보유 1년 미만 주택: 단일세율 70% (누진공제 없음)"; }
+    else if (yrs < 2) { tax1 = base1 * 0.6; rateTxt = "보유 1년 이상~2년 미만 주택: 단일세율 60% (누진공제 없음)"; }
+    else { const b = BRACKETS.find(([lim]) => base1 <= lim); tax1 = base1 * (b[1] + sur) - b[2]; const i = BRACKETS.indexOf(b), lo = i ? BRACKETS[i - 1][0] : 0;
+      rateTxt = `과세표준 ${eok(lo)} 초과${b[0] === Infinity ? "" : `~${eok(b[0])} 이하`}: 세율 ${Math.round(b[1] * 100)}%${sur ? ` + 중과 ${Math.round(sur * 100)}%p` : ""}, 누진공제 ${eok(b[2])}`; }
     const cgt = Math.max(0, tax1) * owners, local = cgt * 0.1;
     const yearsPaid = june1Count(x.buy_date, sellDay), holdAnnual = x.hold_tax != null ? n0(x.hold_tax) : propTaxAuto(sale), holdTax = holdAnnual * yearsPaid;
+    const pb = sale * 0.69 * 0.6;
+    const holdTxt = x.hold_tax != null ? `직접 입력 연 ${won(holdAnnual)} × ${yearsPaid}회 (6월 1일 보유 기준)`
+      : `추정: 공시가격(시세×69%) × 공정시장가액비율 60% = 과세표준 ${eok(pb)} → ${pb <= 6e7 ? "0.1%" : pb <= 1.5e8 ? "0.15% − 3만원" : pb <= 3e8 ? "0.25% − 18만원" : "0.4% − 63만원 (3억 초과)"} + 도시지역분 0.14% + 지방교육세 (재산세의 20%) = 연 ${won(holdAnnual)} × ${yearsPaid}회 (6월 1일 보유 기준)`;
     const net = sale - buyP - acqTax - buyFee - other - sellFee - cgt - local - holdTax;
     return { sale, buyP, sellDay, acqTax, acqAuto: x.acq_tax == null, buyFee, feeAutoB: x.buy_fee == null, other, sellFee, gain, yrs, mode, owners,
       taxable, ltRate, ltDed, income, base1, rateTxt, cgt, local, yearsPaid, holdAnnual, holdAuto: x.hold_tax == null, holdTax, net, note,
-      costAll: acqTax + buyFee + other + sellFee + cgt + local + holdTax };
+      costAll: acqTax + buyFee + other + sellFee + cgt + local + holdTax, holdTxt,
+      acqTxt: x.acq_tax != null ? "직접 입력" : acqRateTxt(buyP, n0(x.area)), buyFeeTxt: x.buy_fee != null ? "직접 입력" : feeRateTxt(buyP), sellFeeTxt: feeRateTxt(sale) };
   }
   // 단지 표시: '지역 단지명 · 평형' (칸이 비어 있으면 예전 단지명 그대로)
   const place = (x) => [x.region, x.complex].filter(Boolean).join(" ").trim() || x.name;
   const label = place; // 알림·확인 창에 쓰는 이름
-  const subOf = (x) => [x.unit, x.tenant ? "월세 거주(세입자)" : ""].filter(Boolean).join(" · ");
+  const tenureTxt = (x) => (x.tenant ? (n0(x.my_rent) ? "월세" : "전세") : "자가");
+  const subOf = (x) => [x.unit, x.tenant ? `${tenureTxt(x)} 거주(세입자)` : ""].filter(Boolean).join(" · ");
   const areaTxt = (x) => (x.area ? `${fmtNum(x.area, x.area % 1 ? 2 : 0)}㎡` : "—");
   const pyTxt = (x) => (Number(x.pyeong) > 0 ? `${fmtNum(Number(x.pyeong), 0)}평` : "—");
 
@@ -121,7 +140,8 @@ window.RealEstate = (() => {
   // ─────────────────────────────────────────────────────────────
   function evaluate() {
     const d = read(), day = keyOf(today());
-    const items = d.items.map((x) => {
+    const hist = d.items.filter((x) => x.history); // 지난 거주 이력 (합계·알림 제외)
+    const items = d.items.filter((x) => !x.history).map((x) => {
       // 임대 계약 만료일이 지나면 '만료 후 조건'으로 계산 (예: 전세 → 반전세 전환)
       const inv = x.purpose === "투자", hasNext = inv && x.lease_end && (x.next_deposit != null || x.next_rent != null);
       const switched = hasNext && day >= x.lease_end;
@@ -168,7 +188,7 @@ window.RealEstate = (() => {
         alerts.push({ lv: "warn", tag: "월세 < 이자", title: label(x), action: `월세 ${won(x.rent)} < 월 이자 ${won(x.interest)} · 매달 ${won(-x.netMonthly)} 부족` });
     });
     const nV = alerts.filter((a) => a.lv === "violate").length;
-    return { d, items, inv, live, total, alerts, nV, nW: alerts.length - nV };
+    return { d, items, hist, inv, live, total, alerts, nV, nW: alerts.length - nV };
   }
 
   // ─────────────────────────────────────────────────────────────
@@ -177,7 +197,7 @@ window.RealEstate = (() => {
   function render(el) {
     const R = evaluate();
     el.replaceChildren();
-    if (!R.items.length) {
+    if (!R.items.length && !R.hist.length) {
       el.append(h("div", { class: "iv-box iv-empty" },
         h("h3", { text: "부동산을 입력해 주세요" }),
         h("p", { text: "아파트를 '투자'와 '거주'로 나눠 시세·대출·보증금·순자산을 봅니다. 시세는 KB시세나 네이버 부동산을 보고 직접 넣습니다." }),
@@ -196,6 +216,7 @@ window.RealEstate = (() => {
     el.append(todo);
     if (R.inv.list.length) el.append(table("투자", R.inv, true));
     if (R.live.list.length) el.append(table("거주", R.live, false));
+    if (R.hist.length) el.append(histBox(R.hist));
     el.append(monthBox());
     el.append(h("p", { class: "muted small", text: "시세는 직접 넣은 값입니다(기준일이 오래되면 알림). 투자 순이익은 지금 시세로 판다고 가정한 세후 추정입니다(취득세·중개보수·양도세·지방소득세·재산세 반영, 세법 변경·감면은 미반영). 실제 신고 전에는 세무사와 확인하세요." }));
   }
@@ -245,28 +266,42 @@ window.RealEstate = (() => {
         h("thead", null, h("tr", null, heads.map((t, i) => h("th", { class: i && i < heads.length - 1 ? "num" : "", text: t })))),
         h("tbody", null, body), g.list.length > 1 ? h("tfoot", null, h("tr", null, foot)) : null)));
   }
+  // 거주 이력 (지난 거주지, 최근 순)
+  function histBox(list) {
+    const dt = (v) => (v ? v.replace(/-/g, ".") : "?");
+    const rows = list.slice().sort((a, b) => ((a.lease_end || "") < (b.lease_end || "") ? 1 : -1)).map((x) => h("tr", null, ...nameCell(x),
+      cell(tenureTxt(x)), cell(x.tenant ? eok(n0(x.my_deposit)) : n0(x.buy_price) ? eok(n0(x.buy_price)) : null, x.tenant ? "보증금" : "매입가"),
+      cell(n0(x.my_rent) ? `월 ${fmtNum(x.my_rent / 1e4, 0)}만` : null),
+      h("td", { class: "num" }, h("span", { text: `${dt(x.lease_start)} ~ ${dt(x.lease_end)}` }), x.lease_start && x.lease_end ? [h("br"), sm(`${Math.round((new Date(x.lease_end) - new Date(x.lease_start)) / 864e5 / 30.44)}개월`)] : null)));
+    return h("div", { class: "iv-box" },
+      h("div", { class: "iv-box-head" }, h("h3", { text: `거주 이력 (${list.length}곳)` }), h("small", { class: "muted", text: "지난 거주지 기록 · 순자산·합계에는 들어가지 않음" })),
+      h("div", { class: "iv-scroll" }, h("table", { class: "iv-table re-table" },
+        h("colgroup", null, [22, 7, 6, 9, 17, 9, 30].map((w) => h("col", { style: `width:${w}%` }))),
+        h("thead", null, h("tr", null, ["단지", "전용면적", "평형", "형태", "보증금·매입가", "월세", "거주 기간"].map((t, i) => h("th", { class: i ? "num" : "", text: t })))),
+        h("tbody", null, rows))));
+  }
   // 세후 순이익 계산 단계 (계산 보기 창)
   function showCalc(x) {
     const S = x.sale, row = (k, v, note, strong) => h("tr", null, h("td", null, strong ? h("b", { text: k }) : k), h("td", { class: "num" }, strong ? h("b", { text: v }) : v), h("td", { class: "muted small", text: note || "" }));
     const minus = (v) => (v ? "−" + won(v) : "0원"), auto = (b) => (b ? "자동 계산" : "직접 입력");
     const box = h("div", null,
       h("p", { class: "small muted", text: `${S.sellDay}에 시세 ${eok(S.sale)}로 판다고 가정 · 보유 ${S.yrs}년 · ${TAX_MODES.find((m) => m[0] === S.mode)[1]} · 명의 ${S.owners}명` }),
-      h("div", { class: "iv-scroll" }, h("table", { class: "iv-table" }, h("tbody", null,
+      h("div", { class: "iv-scroll" }, h("table", { class: "iv-table re-calc" }, h("colgroup", null, [26, 18, 56].map((w) => h("col", { style: `width:${w}%` }))), h("tbody", null,
         row("① 매도가 (현재 시세)", won(S.sale)),
         row("매입가", minus(S.buyP)),
-        row("취득세 (지방교육세 등 포함)", minus(S.acqTax), auto(S.acqAuto)),
-        row("매수 중개보수", minus(S.buyFee), auto(S.feeAutoB) + " · 부가세 포함"),
+        row("취득세 (지방교육세 등 포함)", minus(S.acqTax), S.acqTxt),
+        row("매수 중개보수", minus(S.buyFee), S.buyFeeTxt),
         row("기타 필요경비", minus(S.other), "인테리어·확장 등 직접 입력"),
-        row("매도 중개보수", minus(S.sellFee), "상한요율 · 부가세 포함"),
+        row("매도 중개보수", minus(S.sellFee), S.sellFeeTxt),
         row("② 양도차익", won(S.gain), "", true),
         row("과세 대상 차익", won(S.taxable), S.note),
-        row("장기보유특별공제", minus(S.ltDed), S.ltRate ? `${Math.round(S.ltRate * 100)}% (보유 ${S.yrs}년)` : "보유 3년 미만 또는 중과라 없음"),
+        row("장기보유특별공제", minus(S.ltDed), S.mode === "1주택" && S.ltRate ? `1세대 1주택: 보유 연 4% (최대 40%) → ${Math.round(S.ltRate * 100)}% (보유 ${S.yrs}년)` : S.ltRate ? `보유 3년 이상 연 2% (최대 30%) → ${Math.round(S.ltRate * 100)}% (보유 ${S.yrs}년)` : S.mode.startsWith("중과") ? "다주택 중과는 공제 없음" : `보유 3년 이상부터 연 2% (지금 ${S.yrs}년 → 0%)`),
         row("양도소득금액", won(S.income)),
-        row("기본공제", minus(S.income > 0 ? BASIC_DED * S.owners : 0), `1인 250만원 × ${S.owners}명`),
+        row("기본공제", minus(S.income > 0 ? BASIC_DED * S.owners : 0), `양도소득 기본공제 1인 연 250만원 × ${S.owners}명`),
         row("과세표준 (1인당)", won(S.base1), S.owners > 1 ? "공동명의는 지분(균등 가정)별로 따로 계산" : ""),
         row("③ 양도소득세", minus(S.cgt), S.rateTxt, true),
-        row("지방소득세", minus(S.local), "양도세의 10%"),
-        row("재산세 (보유 중 낸 세금)", minus(S.holdTax), `${auto(S.holdAuto)} 연 ${won(S.holdAnnual)} × ${S.yearsPaid}회 (6월 1일 보유 기준)`),
+        row("지방소득세", minus(S.local), "양도소득세의 10%"),
+        row("재산세 (보유 중 낸 세금)", minus(S.holdTax), S.holdTxt),
         row("④ 세후 순이익", `${S.net >= 0 ? "+" : ""}${won(S.net)}`, "① − 비용·세금 전부", true)))),
       h("p", { class: "small muted", text: "참고용 추정입니다. 단기 보유 세율(1년 미만 70%·2년 미만 60%), 누진세율·누진공제, 장기보유특별공제(일반 연 2%, 최대 30%)를 현재 세법대로 넣었고, 감면·조정대상지역 특례·세법 변경은 반영하지 않았습니다. 세금 구분·명의 수·예상 매도일은 ⚙ 부동산 설정에서 바꿉니다." }));
     App.openModal(`🧾 ${label(x)} · 세후 순이익 계산`, box, { wide: true });
@@ -320,6 +355,12 @@ window.RealEstate = (() => {
       s.onchange = () => { x.tax_mode = s.value; };
       return h("label", { class: "iv-f" }, h("small", { text: "세금 구분" }), s);
     };
+    // 상태: 지금 사는 곳 / 지난 거주 이력
+    const histSel = (x) => {
+      const s = h("select", { "aria-label": "상태" }, [["", "지금 사는 곳"], ["1", "지난 거주 이력"]].map(([v, t]) => h("option", { value: v, text: t, selected: (x.history ? "1" : "") === v })));
+      s.onchange = () => { x.history = s.value === "1"; draw(); };
+      return h("label", { class: "iv-f" }, h("small", { text: "상태" }), s);
+    };
     // 거주 형태: 자가 / 월세로 거주(세입자)
     const tenure = (x) => {
       const s = h("select", { "aria-label": "거주 형태" }, [["", "자가 (내 소유)"], ["1", "월세로 거주 (세입자)"]].map(([v, t]) => h("option", { value: v, text: t, selected: (x.tenant ? "1" : "") === v })));
@@ -340,10 +381,12 @@ window.RealEstate = (() => {
             field("동·호 (선택)", x.unit, (v) => (x.unit = v)),
             select("구분", x.purpose, (v) => (x.purpose = v)),
             x.purpose === "거주" ? tenure(x) : null,
+            x.purpose === "거주" ? histSel(x) : null,
+            x.history ? field("거주 시작일", x.lease_start, (v) => (x.lease_start = v), { type: "date" }) : null,
             field("전용면적 (㎡)", x.area, (v) => (x.area = v), { num: true }),
             ten ? field("내가 맡긴 보증금 (원)", x.my_deposit, (v) => (x.my_deposit = v), { num: true }) : null,
             ten ? field("내가 내는 월세 (원)", x.my_rent, (v) => (x.my_rent = v), { num: true }) : null,
-            ten ? field("거주 계약 만료일 (선택)", x.lease_end, (v) => (x.lease_end = v), { type: "date" }) : null,
+            ten || x.history ? field(x.history ? "거주 종료일" : "거주 계약 만료일 (선택)", x.lease_end, (v) => (x.lease_end = v), { type: "date" }) : null,
             ten ? null : field("현재 시세 (원)", x.price, (v) => (x.price = v), { num: true }),
             ten ? null : field("시세 기준일", x.price_date, (v) => (x.price_date = v), { type: "date" }),
             ten ? null : field("매입가 (원)", x.buy_price, (v) => (x.buy_price = v), { num: true }),
@@ -385,9 +428,10 @@ window.RealEstate = (() => {
         ...(x.purpose === "투자" ? { acq_tax: num(x.acq_tax), buy_fee: num(x.buy_fee), hold_tax: num(x.hold_tax), sell_date: x.sell_date || "", owners: num(x.owners), tax_mode: x.tax_mode || "일반" } : {}),
         loan: num(x.loan), loan_rate: num(x.loan_rate), deposit: x.purpose === "투자" ? num(x.deposit) : null, rent: x.purpose === "투자" ? num(x.rent) : null,
         tenant: x.purpose === "거주" && !!x.tenant, my_deposit: x.purpose === "거주" && x.tenant ? num(x.my_deposit) : null, my_rent: x.purpose === "거주" && x.tenant ? num(x.my_rent) : null,
-        lease_end: x.purpose === "투자" || x.tenant ? x.lease_end || "" : "", next_deposit: x.purpose === "투자" ? num(x.next_deposit) : null, next_rent: x.purpose === "투자" ? num(x.next_rent) : null,
+        history: x.purpose === "거주" && !!x.history, lease_start: x.purpose === "거주" && x.history ? x.lease_start || "" : "",
+        lease_end: x.purpose === "투자" || x.tenant || x.history ? x.lease_end || "" : "", next_deposit: x.purpose === "투자" ? num(x.next_deposit) : null, next_rent: x.purpose === "투자" ? num(x.next_rent) : null,
         link: String(x.link || "").trim() }));
-      const bad = items.find((x) => !x.name || !(x.tenant ? x.my_deposit > 0 || x.my_rent > 0 : x.price > 0));
+      const bad = items.find((x) => !x.name || (!x.history && !(x.tenant ? x.my_deposit > 0 || x.my_rent > 0 : x.price > 0)));
       if (bad) { msg.className = "small lv-text-violate"; msg.textContent = `${bad.name || "이름 없는 아파트"}: 단지명과 ${bad.tenant ? "보증금 또는 월세" : "현재 시세"}를 넣어 주세요.`; return; }
       save({ ...D, items, stale_days: num(D.stale_days) || 90, ltv_warn_pct: num(D.ltv_warn_pct) || 70, jeonse_warn_pct: num(D.jeonse_warn_pct) || 80 });
       // 이번 달 값을 월별 기록으로 남김 (같은 달이면 최신 값으로 바뀜)
@@ -421,9 +465,9 @@ window.RealEstate = (() => {
       // 일부 칸만 고치는 링크(merge)인데 이 기기에 그 아파트가 없으면 넣지 않음 (빈 아파트가 생겨 0원으로 덮이는 것 방지)
       const missing = add.filter((x) => x.merge && !cur.items.some((y) => y.name === x.name));
       if (missing.length) throw new Error(`이 기기에 아직 '${missing.map((x) => x.name).join(", ")}'이(가) 없습니다. 동기화가 끝난 뒤(잠시 후) 다시 열어 주세요`);
-      const noPrice = add.filter((x) => !x.merge && !(x.tenant ? Number(x.my_deposit) > 0 || Number(x.my_rent) > 0 : Number(x.price) > 0));
+      const noPrice = add.filter((x) => !x.merge && !x.history && !(x.tenant ? Number(x.my_deposit) > 0 || Number(x.my_rent) > 0 : Number(x.price) > 0));
       if (noPrice.length) throw new Error(`시세가 없는 아파트는 넣을 수 없습니다: ${noPrice.map((x) => x.name).join(", ")}`);
-      const lines = add.map((x) => `· [${x.purpose}] ${label(x)}${cur.items.some((y) => y.name === x.name) ? " (고침)" : " (추가)"}`);
+      const lines = add.map((x) => `· [${x.history ? "거주 이력" : x.purpose}] ${label(x)}${cur.items.some((y) => y.name === x.name) ? " (고침)" : " (추가)"}`);
       if (!window.confirm("부동산 탭에 아래 내용을 넣을까요?\n\n" + lines.join("\n"))) return false;
       const merged = add.map((x) => { const old = cur.items.find((y) => y.name === x.name); const { merge, ...v } = x; return merge && old ? { ...old, ...v } : v; });
       const items = cur.items.filter((y) => !add.some((x) => x.name === y.name)).concat(merged);

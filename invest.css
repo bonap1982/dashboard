@@ -351,6 +351,10 @@
 .re-table td, .re-table th { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .re-table td:first-child { white-space: normal; }
 /* 표 안의 작은 글자 버튼 (세금·비용 계산 보기) */
+/* 세후 순이익 계산 창: 항목 이름은 한 줄, 요율 설명은 줄바꿈 */
+.re-calc { min-width: 640px; table-layout: fixed; }
+.re-calc td:first-child, .re-calc td:nth-child(2) { white-space: nowrap; }
+.re-calc td:last-child { white-space: normal; }
 .link-btn { background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; font: inherit; text-decoration: underline dotted; }
 .link-btn:hover { color: var(--accent, #1e3a8a); }
 .iv-zone-tag.realestate { background: #e8f5ee; color: #1f7a4d; }
