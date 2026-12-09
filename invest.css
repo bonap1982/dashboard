@@ -366,6 +366,10 @@
 .re-timing h4 { margin: 0 0 6px; font-size: 0.98em; }
 .re-timing tr.re-best td { background: rgba(22, 163, 74, 0.08); }
 .re-best-tag { color: #15803d; font-weight: 600; white-space: nowrap; }
+/* 주식: 매수/매도 버튼과 미리 보기 */
+.iv-trade-btns { display: flex; gap: 8px; margin-top: 10px; }
+.iv-trade-prev { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: rgba(30, 58, 138, 0.06); font-weight: 600; }
+.iv-trade-prev.muted { font-weight: 400; }
 .link-btn { background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; font: inherit; text-decoration: underline dotted; }
 .link-btn:hover { color: var(--accent, #1e3a8a); }
 .iv-zone-tag.realestate { background: #e8f5ee; color: #1f7a4d; }

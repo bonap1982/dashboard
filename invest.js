@@ -264,7 +264,8 @@
       h("h2", { text: "처음 오셨네요" }),
       h("p", { text: "보유 종목과 평단 같은 개인 정보는 공개 코드에 넣지 않고, 이 화면에서 한 번 입력하면 브라우저와 내 동기화 서버에만 저장됩니다." }),
       h("p", { class: "muted", text: "규칙 설정에서 보유 종목(이름·코드·수량·평단)을 입력하고 저장하면 바로 점검이 시작됩니다. 대시보드 포트폴리오에 넣은 종목도 여기와 같은 목록입니다." }),
-      h("button", { class: "btn primary", type: "button", text: "⚙ 규칙 설정 열기", onclick: openRules })));
+      h("button", { class: "btn primary", type: "button", text: "⚙ 규칙 설정 열기", onclick: openRules }), " ",
+      h("button", { class: "btn", type: "button", text: "＋ 새 종목 매수 기록", onclick: () => openTrade(null, "buy") })));
   }
 
   function openStock(sym) {
@@ -364,15 +365,124 @@
             fact("RSI(14)", i.rsi == null ? "—" : fmtNum(i.rsi, 0)),
             g && g.nextStop ? fact(`${g.nextStop.n}차 손절선`, `${px(g.nextStop.price, x.currency)} (${g.nextStop.lv}%)`) : null,
             g && g.nextTake ? fact(`${g.nextTake.n}차 익절선`, `${px(g.nextTake.price, x.currency)} (+${g.nextTake.lv}%)`) : null,
-            g && g.sell != null ? fact("이번 단계 수량", `약 ${fmtNum(g.sell, g.sell % 1 ? 2 : 0)}주`) : null)));
+            g && g.sell != null ? fact("이번 단계 수량", `약 ${fmtNum(g.sell, g.sell % 1 ? 2 : 0)}주`) : null),
+          h("div", { class: "iv-trade-btns" }, // 체결 내용을 적으면 수량·평단을 다시 계산
+            h("button", { class: "btn", type: "button", text: "＋ 매수", onclick: () => openTrade(x.symbol, "buy") }),
+            h("button", { class: "btn", type: "button", text: "− 매도", onclick: () => openTrade(x.symbol, "sell") }))));
       }
       list.append(row);
     });
     wrap.append(h("div", { class: "iv-box" },
-      h("div", { class: "iv-box-head" }, h("h3", { text: "보유 종목" }), h("small", { class: "muted", text: "줄을 누르면 이유·지표, 📈는 가격 그래프" })),
+      h("div", { class: "iv-box-head" }, h("h3", { text: "보유 종목" }), h("small", { class: "muted", text: "줄을 누르면 이유·지표·매수/매도, 📈는 가격 그래프" }),
+        h("button", { class: "tool-btn", type: "button", text: "＋ 새 종목 매수", onclick: () => openTrade(null, "buy") })),
       list,
-      h("p", { class: "muted small" }, fx ? `환율 ${fmtNum(fx, 2)}원${fxManual ? " (수동 입력)" : ""} 기준 원화 환산` : "환율을 불러오지 못했습니다: ", fx ? null : manualInput("FX", "KRW", "환율(원)"))));
+      h("p", { class: "muted small" }, fx ? `환율 ${fmtNum(fx, 2)}원${fxManual ? " (수동 입력)" : ""} 기준 원화 환산` : "환율을 불러오지 못했습니다: ", fx ? null : manualInput("FX", "KRW", "환율(원)"))),
+      tradeBox());
   }
+  // ── 매수/매도 기록 (체결 내용을 적으면 보유 수량·평단을 다시 계산) ──
+  //   매수: 평단 = (기존 수량×평단 + 산 수량×가격) ÷ 합계 수량 / 매도: 평단 그대로, 확정 손익 = (판 가격 − 평단) × 판 수량
+  const tradeList = () => trades().filter((t) => t && t.v === 2).sort((a, b) => (a.date === b.date ? a.at - b.at : a.date < b.date ? -1 : 1));
+  const r6 = (v) => Math.round(v * 1e6) / 1e6;
+  function applyTrade(hd, side, qty, price) {
+    const q0 = hd ? hd.qty : 0, a0 = hd ? hd.avg_price : 0;
+    if (side === "buy") { const q = r6(q0 + qty); return { qty: q, avg: r6((q0 * a0 + qty * price) / q), realized: null }; }
+    return { qty: r6(q0 - qty), avg: a0, realized: (price - a0) * qty };
+  }
+  function openTrade(sym, side0) {
+    const r = rules(), hd0 = sym ? r.holdings.find((x) => x.symbol === sym) : null;
+    const F = { side: side0, date: todayKey(), name: "", symbol: "", currency: "KRW" };
+    const qIn = numInput("", { placeholder: "수량" }), pIn = numInput("", { placeholder: "체결 가격" });
+    const dIn = h("input", { type: "date", value: F.date, "aria-label": "날짜" });
+    const msg = h("p", { class: "small iv-trade-prev" });
+    const lab = (t, el) => h("label", { class: "iv-f" }, h("small", { text: t }), el);
+    const cur = () => (hd0 ? hd0.currency : F.currency);
+    const target = () => hd0 || r.holdings.find((x) => x.symbol === F.symbol.trim().toUpperCase()) || null; // 새 종목인데 이미 가진 코드면 그 종목에 더함
+    const read = () => ({ qty: Number(unc(qIn.value)), price: Number(unc(pIn.value)) });
+    const check = () => {
+      const { qty, price } = read(), hd = target();
+      if (!hd0 && (!F.name.trim() || !F.symbol.trim())) return "종목 이름과 시세 코드를 넣으세요";
+      if (!(qty > 0) || !(price > 0)) return "수량과 가격을 넣으세요";
+      if (F.side === "sell" && (!hd || qty > hd.qty + 1e-9)) return `보유 수량(${hd ? fmtNum(hd.qty, hd.qty % 1 ? 2 : 0) : 0}주)보다 많이 팔 수 없습니다`;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dIn.value)) return "날짜를 확인하세요";
+      return "";
+    };
+    const preview = () => {
+      const err = check(), hd = target(), c = hd ? hd.currency : cur();
+      if (err) { msg.textContent = err; msg.className = "small iv-trade-prev muted"; return; }
+      const { qty, price } = read(), res = applyTrade(hd, F.side, qty, price), q0 = hd ? hd.qty : 0, nq = (v) => fmtNum(v, v % 1 ? 2 : 0);
+      msg.className = "small iv-trade-prev";
+      msg.textContent = F.side === "buy"
+        ? `${nq(q0)}주 → ${nq(res.qty)}주 · 평단 ${hd ? px(hd.avg_price, c) : "—"} → ${px(res.avg, c)}`
+        : `${nq(q0)}주 → ${nq(res.qty)}주${res.qty <= 0 ? " (전량 매도: 보유 종목에서 빠짐)" : ""} · 평단 ${px(hd.avg_price, c)} 그대로 · 확정 손익 ${res.realized >= 0 ? "+" : "−"}${px(Math.abs(res.realized), c)}`;
+    };
+    [qIn, pIn, dIn].forEach((el) => el.addEventListener("input", preview));
+    const sideSel = h("select", { "aria-label": "구분" }, [["buy", "매수"], ["sell", "매도"]].map(([v, t]) => h("option", { value: v, text: t, selected: v === F.side })));
+    sideSel.onchange = () => { F.side = sideSel.value; preview(); };
+    const newFields = hd0 ? [] : [
+      lab("종목 이름", (() => { const i = h("input", { type: "text", placeholder: "예: 엔비디아" }); i.oninput = () => { F.name = i.value; preview(); }; return i; })()),
+      lab("시세 코드", (() => { const i = h("input", { type: "text", placeholder: "예: NVDA, 005930.KS" }); i.oninput = () => { F.symbol = i.value; preview(); }; return i; })()),
+      lab("통화", (() => { const i = h("select", null, [["KRW", "원 (한국)"], ["USD", "달러 (미국)"]].map(([v, t]) => h("option", { value: v, text: t }))); i.onchange = () => { F.currency = i.value; preview(); }; return i; })())];
+    const save = () => {
+      const err = check(); if (err) { App.toast(err); return; }
+      const { qty, price } = read(), R = rules(), hs = R.holdings.map((x) => ({ ...x }));
+      const sym1 = hd0 ? hd0.symbol : F.symbol.trim().toUpperCase();
+      let hd = hs.find((x) => x.symbol === sym1);
+      const before = hd ? { ...hd } : null, res = applyTrade(hd, F.side, qty, price);
+      if (F.side === "sell" && res.qty <= 0 && !window.confirm(`${hd.name} ${fmtNum(qty, qty % 1 ? 2 : 0)}주 전량 매도로 기록할까요?\n보유 종목에서 빠지고 거래 기록에는 남습니다.`)) return;
+      if (!hd) { hd = { name: F.name.trim(), symbol: sym1, qty: res.qty, avg_price: res.avg, currency: F.currency, theme: null, buy_date: dIn.value }; hs.push(hd); }
+      else { hd.qty = res.qty; hd.avg_price = res.avg; }
+      saveRules({ ...R, holdings: hs.filter((x) => x.qty > 0) });
+      Store.set("invest.trades", [...trades(), { id: uid(), v: 2, at: Date.now(), date: dIn.value, symbol: sym1, name: hd.name, currency: hd.currency, side: F.side, qty, price,
+        fx: hd.currency === "USD" ? E.fx || null : null, before, after: { qty: res.qty, avg_price: res.avg }, realized: res.realized }]);
+      App.closeModal(); App.toast(`${hd.name} ${F.side === "buy" ? "매수" : "매도"} 기록됨`);
+      tradeOpen = true; refresh(true);
+    };
+    const body = h("div", { class: "iv-rules" },
+      hd0 ? h("p", { class: "small muted", text: `지금 ${fmtNum(hd0.qty, hd0.qty % 1 ? 2 : 0)}주 · 평단 ${px(hd0.avg_price, hd0.currency)}` }) : h("p", { class: "small muted", text: "처음 사는 종목입니다. 시세 코드는 야후 파이낸스 기준(한국 주식은 뒤에 .KS 또는 .KQ)입니다." }),
+      h("div", { class: "iv-frow" }, ...newFields),
+      h("div", { class: "iv-frow" }, hd0 ? lab("구분", sideSel) : null, lab("날짜", dIn), lab("수량 (주)", qIn), lab(`체결 가격 (${hd0 ? (hd0.currency === "KRW" ? "원" : "달러") : "원 또는 달러"})`, pIn)),
+      msg,
+      h("p", { class: "small muted", text: "수수료까지 반영하려면 증권사 앱의 '정산 단가'(수수료 포함 가격)를 넣으세요." }),
+      h("div", { class: "iv-actions" }, h("button", { class: "btn primary", type: "button", text: "기록", onclick: save }), h("button", { class: "btn", type: "button", text: "취소", onclick: App.closeModal })));
+    preview();
+    App.openModal(hd0 ? `${hd0.name} 매수/매도 기록` : "새 종목 매수 기록", body, { noFocus: true });
+  }
+  // 가장 최근 기록 되돌리기: 그 거래 전 수량·평단으로
+  function undoTrade(t) {
+    const R = rules(), now = R.holdings.find((x) => x.symbol === t.symbol);
+    const same = t.after.qty <= 0 ? !now : now && Math.abs(now.qty - t.after.qty) < 1e-6 && Math.abs(now.avg_price - t.after.avg_price) < 1e-6;
+    if (!window.confirm(`${t.date} ${t.name} ${t.side === "buy" ? "매수" : "매도"} ${fmtNum(t.qty, t.qty % 1 ? 2 : 0)}주 기록을 되돌릴까요?\n${t.before ? `${fmtNum(t.before.qty, t.before.qty % 1 ? 2 : 0)}주 · 평단 ${px(t.before.avg_price, t.currency)}로 돌아갑니다.` : "보유 종목에서 빠집니다."}${same ? "" : "\n\n⚠ 그 뒤에 설정에서 수량·평단을 고친 적이 있어 그 변경도 함께 없어집니다."}`)) return;
+    let hs = R.holdings.filter((x) => x.symbol !== t.symbol);
+    if (t.before) { const i = R.holdings.findIndex((x) => x.symbol === t.symbol); hs.splice(i < 0 ? hs.length : i, 0, { ...t.before }); }
+    saveRules({ ...R, holdings: hs });
+    Store.set("invest.trades", trades().filter((x) => x.id !== t.id));
+    App.toast("되돌렸습니다"); refresh(true);
+  }
+  let tradeOpen = false;
+  function tradeBox() {
+    const list = tradeList(), last = list.reduce((a, t) => (!a || t.at > a.at ? t : a), null);
+    const y = String(new Date().getFullYear()), real = list.filter((t) => t.side === "sell" && t.date.startsWith(y));
+    const realKrw = real.reduce((a, t) => a + (t.currency === "KRW" ? t.realized : t.fx ? t.realized * t.fx : 0), 0);
+    const box = h("div", { class: "iv-box" });
+    box.append(h("button", { class: "iv-box-head re-fold", type: "button", "aria-expanded": String(tradeOpen), onclick: () => { tradeOpen = !tradeOpen; box.replaceWith(tradeBox()); } },
+      h("h3", { text: `거래 기록 (${list.length}건)` }),
+      h("small", { class: "muted", text: `${real.length ? `${y}년 매도 확정 손익 ${realKrw >= 0 ? "+" : "−"}${won(Math.abs(realKrw))} · ` : ""}${tradeOpen ? "접기 ▴" : "보기 ▾"}` })));
+    if (!tradeOpen) return box;
+    if (!list.length) { box.append(h("p", { class: "muted small", text: "아직 기록이 없습니다. 종목 줄을 펼쳐 [＋ 매수]·[− 매도]를 누르거나, 위 [＋ 새 종목 매수]를 누르세요." })); return box; }
+    box.append(h("div", { class: "iv-scroll" }, h("table", { class: "iv-table" },
+      h("thead", null, h("tr", null, ["날짜", "종목", "구분", "수량", "체결 가격", "거래 후", "확정 손익", ""].map((t, i) => h("th", { class: i > 2 && i < 7 ? "num" : "", text: t })))),
+      h("tbody", null, list.slice().reverse().map((t) => h("tr", null,
+        h("td", { text: t.date.slice(2).replace(/-/g, ".") }),
+        h("td", null, h("b", { text: t.name })),
+        h("td", null, h("span", { class: t.side === "buy" ? "up" : "down", text: t.side === "buy" ? "매수" : "매도" })),
+        h("td", { class: "num", text: fmtNum(t.qty, t.qty % 1 ? 2 : 0) + "주" }),
+        h("td", { class: "num", text: px(t.price, t.currency) }),
+        h("td", { class: "num" }, t.after.qty > 0 ? [h("span", { text: `${fmtNum(t.after.qty, t.after.qty % 1 ? 2 : 0)}주` }), h("br"), h("small", { class: "muted", text: `평단 ${px(t.after.avg_price, t.currency)}` })] : h("span", { class: "muted", text: "전량 매도" })),
+        h("td", { class: "num" }, t.realized == null ? h("span", { class: "muted", text: "—" }) : h("span", { class: updown(t.realized), text: `${t.realized >= 0 ? "+" : "−"}${px(Math.abs(t.realized), t.currency)}` })),
+        h("td", null, t === last ? h("button", { class: "link-btn small", type: "button", text: "되돌리기", onclick: () => undoTrade(t) }) : null)))))));
+    return box;
+  }
+
   // ── 통합 요약 탭: 주식 + 퇴직연금 (규칙·판정은 섞지 않고 나란히 보여 줌) ──
   function zoneOf() { return Store.get("invest.zone", "total"); }
   function showZone(z) {
