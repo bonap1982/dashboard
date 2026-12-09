@@ -116,7 +116,7 @@ window.RealEstate = (() => {
       : ["단지", "시세", "매입가", "평가손익", "대출", "순자산", "LTV", "시세 확인"];
     const body = g.list.map((x) => {
       const cells = [
-        h("td", null, h("b", { text: x.name }), x.area ? h("small", { class: "muted", text: ` ${fmtNum(x.area, 1)}㎡` }) : null),
+        h("td", null, h("b", { text: x.name }), x.area ? h("small", { class: "muted", text: ` ${fmtNum(x.area, x.area % 1 ? 2 : 0)}㎡` }) : null),
         h("td", { class: "num" }, h("span", { text: eok(x.price) }), h("br"), h("small", { class: x.ageDays > read().stale_days ? "lv-text-warn" : "muted", text: x.price_date ? `${x.price_date.slice(2).replace(/-/g, ".")} 기준` : "기준일 없음" })),
         h("td", { class: "num" }, h("span", { text: eok(x.buy) }), h("br"), h("small", { class: "muted", text: x.buy_date ? x.buy_date.slice(0, 7).replace("-", ".") + " 매입" : "" })),
         h("td", { class: "num" }, h("b", { class: updown(x.pl), text: pct(x.plPct) }), h("br"), h("small", { class: updown(x.pl), text: x.pl == null ? "" : `${x.pl >= 0 ? "+" : ""}${eok(x.pl)}` })),
@@ -231,6 +231,39 @@ window.RealEstate = (() => {
     draw();
     App.openModal("⚙ 부동산 설정", body, { wide: true, noFocus: true });
   }
+
+  // ─────────────────────────────────────────────────────────────
+  // 4. 링크로 넣기: invest.html#re=<base64url JSON {items:[...]}>
+  //   같은 단지명이면 그 아파트를 고치고, 없으면 추가. 데이터는 '#' 뒤에만 있어 서버로 가지 않음
+  // ─────────────────────────────────────────────────────────────
+  function decode(code) {
+    const b64 = code.replace(/-/g, "+").replace(/_/g, "/");
+    const bytes = Uint8Array.from(atob(b64 + "===".slice((b64.length + 3) % 4)), (c) => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+  function importFromHash() {
+    const m = location.hash.match(/^#re=([A-Za-z0-9_-]+)/);
+    if (!m) return false;
+    history.replaceState(null, "", location.pathname + location.search); // 주소창에서 데이터 지우기
+    try {
+      const src = decode(m[1]);
+      const add = (Array.isArray(src.items) ? src.items : []).filter((x) => x && x.name && PURPOSES.includes(x.purpose));
+      if (!add.length) throw new Error("넣을 아파트가 없습니다");
+      const cur = read();
+      const lines = add.map((x) => `· [${x.purpose} 목적] ${x.name}${cur.items.some((y) => y.name === x.name) ? " (고침)" : " (추가)"}`);
+      if (!window.confirm("부동산 탭에 아래 내용을 넣을까요?\n\n" + lines.join("\n"))) return false;
+      const items = cur.items.filter((y) => !add.some((x) => x.name === y.name)).concat(add);
+      save({ ...cur, items });
+      Store.set("invest.zone", "realestate");
+      setTimeout(() => App.toast("부동산 내용을 넣었습니다"), 300);
+      return true;
+    } catch (e) {
+      setTimeout(() => window.alert("부동산 링크를 읽지 못했습니다. 링크 전체를 주소창에 붙여넣어 다시 열어 주세요.\n(" + e.message + ")"), 300);
+      return false;
+    }
+  }
+  window.addEventListener("DOMContentLoaded", importFromHash); // 화면을 그리기 전에 먼저 처리
+  window.addEventListener("hashchange", () => { if (/^#re=/.test(location.hash) && importFromHash()) setTimeout(() => location.reload(), 600); }); // 부동산 탭으로 다시 열기
 
   return { evaluate, render, openSettings, read };
 })();
