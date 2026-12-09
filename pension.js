@@ -136,7 +136,7 @@ window.Pension = (() => {
     const liveCount = prods.filter((x) => x.live).length;
     const pxTime = prods.reduce((a, x) => (x.live && x.live.time > a ? x.live.time : a), 0);
     const cls = L.pensionClasses(prods, p.asset_classes);
-    const paid = p.paid || {}; // { "DC · 미래에셋": 납입원금 }
+    const paid = p.paid || {}; // { "계좌종류 · 증권사": 납입원금 }
     if (Object.keys(paid).length) {
       const byAcct = {};
       prods.forEach((x) => { const k = acctKey(x); byAcct[k] = (byAcct[k] || 0) + (x.principal > 0 ? x.principal : 0); });
