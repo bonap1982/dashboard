@@ -361,12 +361,16 @@ window.Pension = (() => {
     const rows = months();
     const box = h("div", { class: "iv-box" }, h("div", { class: "iv-box-head" }, h("h3", { text: "월별 기록" }), h("small", { class: "muted", text: "월말 평가금액을 남기면 추이를 봅니다" })));
     const P = evaluate();
-    const m = h("input", { type: "month", value: (P.p.as_of || keyOf(today())).slice(0, 7), "aria-label": "월" });
+    // 기본 월 = 지난달 (월말 기록이므로). 예전엔 기준일의 달이라 이미 있는 달을 덮어쓸 수 있었음
+    const lastMonth = (() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return keyOf(d).slice(0, 7); })();
+    const m = h("input", { type: "month", value: lastMonth, "aria-label": "월" });
     const v = h("input", { type: "text", inputmode: "numeric", placeholder: "월말 평가금액(원)", value: P.cls.total ? fmtNum(Math.round(P.cls.total), 0) : "", "aria-label": "월말 평가금액" });
     const r = h("input", { type: "text", inputmode: "decimal", placeholder: "수익률(%, 선택)", value: P.cls.plPct != null ? P.cls.plPct.toFixed(2) : "", "aria-label": "수익률" });
     const add = () => {
       const val = Number(String(v.value).replace(/,/g, "")), ret = r.value.trim() === "" ? null : Number(r.value);
       if (!/^\d{4}-\d{2}$/.test(m.value) || !(val > 0) || (ret != null && !isFinite(ret))) { App.toast("월, 평가금액(숫자)을 확인하세요"); return; }
+      const old = rows.find((x) => x.month === m.value);
+      if (old && !App.ask(`${m.value} 기록(${won(old.value)})이 이미 있습니다. ${won(val)}으로 바꿀까요?`)) return; // 덮어쓰기 확인
       setSt("pm:" + m.value, { value: val, return_pct: ret });
       App.toast(`${m.value} 기록 저장`); App.emit && App.emit("pension-updated");
     };
