@@ -58,6 +58,22 @@ window.Pension = (() => {
   const retOf = (x) => (x.principal > 0 && x.value > 0 ? (x.value / x.principal - 1) * 100 : x.return_pct ?? null);
 
   // ─────────────────────────────────────────────────────────────
+  // 오늘 할 일 접는 상자: 처음엔 제목·건수만, 누르면 목록. 펼친 상태는 다시 그려도 유지(페이지를 새로 열면 접힘)
+  // ─────────────────────────────────────────────────────────────
+  const OPEN = {};
+  function todoBox(id, title, nV, nW) {
+    const n = nV + nW;
+    const d = h("details", { class: "iv-box iv-todo iv-fold" });
+    d.open = !!OPEN[id];
+    d.addEventListener("toggle", () => { OPEN[id] = d.open; });
+    d.append(h("summary", null,
+      h("h3", { text: title }),
+      h("span", { class: "iv-fold-chips" }, n ? [nV ? chip("violate", `위반 ${nV}`) : null, nW ? chip("warn", `경고 ${nW}`) : null] : chip("ok", "없음")),
+      h("span", { class: "iv-fold-hint", text: n ? `${n}건 보기` : "보기" })));
+    return d;
+  }
+
+  // ─────────────────────────────────────────────────────────────
   // 0. 실시간 시세 (ETF만): 기준일 종가와 현재가를 받아 둠 (이 기기에만 5분 캐시)
   //   평가금액 = 기준일 금액 × (현재가 ÷ 기준일 종가) → 기준일 이후 사고판 것은 반영 안 됨(추정)
   // ─────────────────────────────────────────────────────────────
@@ -213,18 +229,54 @@ window.Pension = (() => {
         : card("오늘 할 일", P.alerts.length ? `${P.alerts.length}건` : "없음", `위반 ${P.nV} · 경고 ${P.nW}`, P.nV ? "violate" : P.nW ? "warn" : "ok")));
 
     // ② 오늘 할 일 (퇴직연금)
-    const todo = h("div", { class: "iv-box iv-todo" }, h("h3", { text: "오늘 할 일 · 퇴직연금" }));
+    const todo = todoBox("pension", "오늘 할 일 · 퇴직연금", P.nV, P.nW);
     if (!P.alerts.length) todo.append(h("p", { class: "muted", text: "✓ 리밸런싱·위험자산 한도·정기 점검 모두 정상입니다." }));
     else todo.append(h("ul", null, P.alerts.map((t) => h("li", null, h("div", { class: "iv-todo-row static" },
       h("span", { class: "iv-todo-tags" }, chip(t.lv, t.tag)), h("b", { text: t.title }), h("span", { class: "iv-todo-act", text: t.action }), h("span"))))));
     el.append(todo);
 
-    // ③ 상품별 표
-    const tb = h("tbody");
+    // ③ 계좌별 현황: 증권 계좌(계좌 종류 + 증권사)마다 합계. 줄을 누르면 아래 상품 표를 그 계좌로 거름
+    const acctKey = (x) => [x.account, x.broker].filter(Boolean).join(" · ") || "기타";
+    const accts = [];
     P.prods.forEach((x) => {
+      const k = acctKey(x);
+      let g = accts.find((y) => y.key === k);
+      if (!g) accts.push((g = { key: k, n: 0, value: 0, principal: 0, risk: 0 }));
+      g.n++; g.value += x.value; g.principal += x.principal > 0 ? x.principal : 0;
+      if (p.risk_classes.includes(x.asset_class)) g.risk += x.value;
+    });
+    accts.sort((a, b) => b.value - a.value);
+    let filter = Store.get("pension.acctFilter", "");
+    if (filter && !accts.some((g) => g.key === filter)) filter = "";
+    const setFilter = (k) => { Store.set("pension.acctFilter", filter === k ? "" : k); render(el); };
+    const at = h("tbody", null, accts.map((g) => {
+      const pl = g.value - g.principal, r = g.principal > 0 ? (pl / g.principal) * 100 : null;
+      return h("tr", { class: "iv-acct" + (filter === g.key ? " on" : ""), tabindex: "0", role: "button", title: "누르면 아래 상품 표에서 이 계좌 상품만 봅니다",
+        onclick: () => setFilter(g.key), onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setFilter(g.key); } } },
+        h("td", null, h("b", { text: g.key }), h("br"), h("small", { class: "muted", text: `${g.n}개 상품` })),
+        h("td", { class: "num", text: won(g.value) }),
+        h("td", { class: "num", text: g.principal ? won(g.principal) : "—" }),
+        h("td", { class: "num" }, h("span", { class: updown(pl), text: g.principal ? `${pl >= 0 ? "+" : ""}${won(pl)}` : "—" })),
+        h("td", { class: "num" }, h("b", { class: updown(r), text: pct(r) })),
+        h("td", { class: "num", text: cls.total ? fmtNum((g.value / cls.total) * 100, 1) + "%" : "—" }),
+        h("td", { class: "num", text: g.value ? fmtNum((g.risk / g.value) * 100, 1) + "%" : "—" }));
+    }));
+    const sum = h("tr", { class: "iv-acct-sum" }, h("td", null, h("b", { text: "합계" })), h("td", { class: "num" }, h("b", { text: won(cls.total) })),
+      h("td", { class: "num", text: won(cls.principal) }), h("td", { class: "num" }, h("span", { class: updown(pl), text: `${pl >= 0 ? "+" : ""}${won(pl)}` })),
+      h("td", { class: "num" }, h("b", { class: updown(cls.plPct), text: pct(cls.plPct) })), h("td", { class: "num", text: "100%" }), h("td"));
+    el.append(h("div", { class: "iv-box" },
+      h("div", { class: "iv-box-head" }, h("h3", { text: "계좌별 현황" }), h("small", { class: "muted", text: "줄을 누르면 아래 상품 표가 그 계좌만 보여 줍니다" })),
+      h("div", { class: "iv-scroll" }, h("table", { class: "iv-table" },
+        h("thead", null, h("tr", null, ["계좌", "평가금액", "투자원금", "손익", "수익률", "비중", "위험자산"].map((t, i) => h("th", { class: i ? "num" : "", text: t })))), at, h("tfoot", null, sum)))));
+
+    // ④ 상품별 표 (계좌 칸 포함, 계좌로 거르기)
+    const tb = h("tbody");
+    const shown = filter ? P.prods.filter((x) => acctKey(x) === filter) : P.prods;
+    shown.forEach((x) => {
       const r = retOf(x), w = cls.total && x.value > 0 ? (x.value / cls.total) * 100 : 0;
       tb.append(h("tr", { class: x.value > 0 ? "" : "iv-dim" },
-        h("td", null, h("b", { text: x.name }), h("br"), h("small", { class: "muted", text: [x.account, x.broker].filter(Boolean).join(" · ") })),
+        h("td", null, h("b", { text: x.name })),
+        h("td", null, h("span", { text: x.account || "—" }), h("br"), h("small", { class: "muted", text: x.broker || "" })),
         h("td", { text: x.asset_class || "기타" }),
         h("td", { class: "num" }, h("span", { text: x.value > 0 ? won(x.value) : "미보유" }), h("br"),
           x.live ? h("small", { class: updown(x.live.chg), text: `${p.as_of.slice(5).replace("-", "/")} 대비 ${pct(x.live.chg)}` })
@@ -238,11 +290,12 @@ window.Pension = (() => {
           : h("span", { class: "muted", title: "펀드는 시세 그래프가 없습니다", text: "—" }))));
     });
     el.append(h("div", { class: "iv-box" },
-      h("div", { class: "iv-box-head" }, h("h3", { text: "상품별 현황" }),
+      h("div", { class: "iv-box-head" }, h("h3", { text: filter ? `상품별 현황 · ${filter}` : "상품별 현황" }),
+        filter ? h("button", { class: "tool-btn", type: "button", text: "✕ 전체 보기", onclick: () => setFilter(filter) }) : null,
         h("small", { class: "muted", text: "ETF = 기준일 금액 × 시세 변화(그 뒤 매매는 미반영), 펀드 = 기준일 값" }),
         h("button", { class: "tool-btn", type: "button", text: "✎ 금액 고치기", onclick: openSettings })),
       h("div", { class: "iv-scroll" }, h("table", { class: "iv-table" },
-        h("thead", null, h("tr", null, ["상품", "자산군", "평가금액", "투자원금", "수익률", "비중", "그래프"].map((t, i) => h("th", { class: i > 1 ? "num" : "", text: t })))), tb))));
+        h("thead", null, h("tr", null, ["상품", "계좌", "자산군", "평가금액", "투자원금", "수익률", "비중", "그래프"].map((t, i) => h("th", { class: i > 2 ? "num" : "", text: t })))), tb))));
 
     // ④ 자산군 비중 + 리밸런싱
     const rb = h("div", { class: "iv-box" },
@@ -487,5 +540,5 @@ window.Pension = (() => {
     setTimeout(() => location.reload(), 600); // 주식 종목이 바뀌었을 수 있으니 시세부터 새로 받기
   });
 
-  return { evaluate, render, openSettings, donut, read, loadPx };
+  return { evaluate, render, openSettings, donut, read, loadPx, todoBox };
 })();

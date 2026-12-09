@@ -310,7 +310,7 @@
       card("평가손익", `${pl >= 0 ? "+" : ""}${won(pl)}`, `${pct(acct.lossPct, 2)} · 투자원금 ${principal.total == null ? "환율 필요" : won(principal.total)}`, null, updown(pl)),
       card("계좌 단계", acct.stage ? `${acct.stage.title} (${acct.stage.loss_pct}%)` : "정상", acct.next ? `다음 ${acct.next.title}(${acct.next.loss_pct}%)까지 ${pct(acct.next.extraDropPct)}` : "모든 점검선 도달", acct.stage ? acct.level : "ok"),
       card("오늘 할 일", todos.length ? `${todos.length}건` : "없음", todos.length ? `위반 ${nV} · 경고 ${nW}` : "규칙대로 보유", nV ? "violate" : nW ? "warn" : "ok")));
-    const box = h("div", { class: "iv-box iv-todo" }, h("h3", { text: "오늘 할 일" }));
+    const box = Pension.todoBox("stock", "오늘 할 일 · 주식", nV, nW);
     if (!todos.length) box.append(h("p", { class: "muted", text: "✓ 행동이 필요한 항목이 없습니다. 규칙대로 보유합니다." }));
     else box.append(h("ul", null, todos.map((t) => h("li", null,
       h(t.go ? "button" : "div", t.go ? { class: "iv-todo-row", type: "button", onclick: t.go } : { class: "iv-todo-row static" },
@@ -408,7 +408,7 @@
       ...sTodos.map((t) => ({ ...t, zone: "stock", tags: t.tags })),
       ...P.alerts.map((t) => ({ ...t, zone: "pension", tags: [[t.lv, t.tag]] })),
     ].sort((a, b) => (RANK[b.lv] || 0) - (RANK[a.lv] || 0));
-    const todo = h("div", { class: "iv-box iv-todo" }, h("h3", { text: "오늘 할 일 · 전체" }));
+    const todo = Pension.todoBox("total", "오늘 할 일 · 전체", all.filter((t) => t.lv === "violate").length, all.filter((t) => t.lv !== "violate").length);
     if (!all.length) todo.append(h("p", { class: "muted", text: "✓ 주식·퇴직연금 모두 규칙대로 유지 중입니다." }));
     else todo.append(h("ul", null, all.map((t) => h("li", null,
       h("button", { class: "iv-todo-row", type: "button", onclick: () => { showZone(t.zone); if (t.zone === "stock" && t.go) t.go(); else window.scrollTo({ top: 0, behavior: "smooth" }); } },

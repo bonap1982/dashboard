@@ -359,3 +359,21 @@
 
 /* 월별 꺾은선 높이 제한 */
 .iv-box > svg.iv-line { max-height: 260px; }
+
+/* 퇴직연금 계좌별 현황: 줄을 눌러 상품 표 거르기 */
+.iv-table tr.iv-acct { cursor: pointer; }
+.iv-table tr.iv-acct:hover td { background: var(--soft); }
+.iv-table tr.iv-acct.on td { background: var(--navy-soft); }
+.iv-table tr.iv-acct:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
+.iv-table tfoot td { border-top: 2px solid var(--line); }
+
+/* 오늘 할 일 접는 상자 */
+.iv-fold > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; border-radius: 10px; }
+.iv-fold > summary::-webkit-details-marker { display: none; }
+.iv-fold > summary h3 { margin: 0; }
+.iv-fold-chips { display: flex; gap: 4px; flex-wrap: wrap; }
+.iv-fold-hint { margin-left: auto; color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
+.iv-fold-hint::after { content: " ▾"; display: inline-block; transition: transform 0.15s; }
+.iv-fold[open] .iv-fold-hint::after { transform: rotate(180deg); }
+.iv-fold[open] > summary { margin-bottom: 8px; }
+.iv-fold > summary:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
