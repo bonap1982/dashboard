@@ -346,9 +346,13 @@
 .iv-zone-tag { display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 0.72rem; font-weight: 800; background: var(--navy-soft); color: var(--navy); }
 .iv-zone-tag.pension { background: var(--soft); color: var(--muted); border: 1px solid var(--line); }
 /* 부동산 표: 휴대폰에서는 옆으로 밀어서 봄 (단지명이 한 글자씩 줄바꿈되지 않게) */
-.re-table { min-width: 880px; }
-.re-table td:first-child { min-width: 8em; }
-.re-table td, .re-table th { white-space: nowrap; }
+/* 부동산 표: 투자·거주 두 표의 칸 너비를 똑같이 고정 */
+.re-table { min-width: 1040px; table-layout: fixed; }
+.re-table td, .re-table th { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.re-table td:first-child { white-space: normal; }
+/* 표 안의 작은 글자 버튼 (세금·비용 계산 보기) */
+.link-btn { background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; font: inherit; text-decoration: underline dotted; }
+.link-btn:hover { color: var(--accent, #1e3a8a); }
 .iv-zone-tag.realestate { background: #e8f5ee; color: #1f7a4d; }
 :root[data-theme="dark"] .iv-zone-tag.realestate { background: rgba(46, 160, 100, 0.18); color: #7fd3a6; }
 .iv-bar-target { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1px; border-radius: 2px; background: var(--ink); }
