@@ -319,3 +319,11 @@
 /* 누를 곳이 없는 할 일 줄 (계좌 단계·테마 합산 비중) */
 .iv-todo-row.static { cursor: default; }
 .iv-todo-row.static:hover { background: none; }
+
+/* 오늘의 추천 종목 */
+.iv-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.iv-pick { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; background: var(--soft); display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.iv-pick-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.iv-pick-price { margin-left: auto; font-variant-numeric: tabular-nums; }
+.iv-pick ul { margin: 0; padding-left: 18px; font-size: 0.88rem; line-height: 1.6; }
+.iv-pick-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }

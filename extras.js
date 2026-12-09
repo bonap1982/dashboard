@@ -89,7 +89,7 @@
   BUILTIN["m.daum.net"] = BUILTIN["www.daum.net"]; // 모바일 다음 주소도 같은 아이콘
   BUILTIN["chat.openai.com"] = BUILTIN["openai.com"] = BUILTIN["chatgpt.com"]; // 예전 ChatGPT 주소도 같은 아이콘
   const COLORS = ["#4f6bd8", "#16a085", "#e67e22", "#8e44ad", "#d6336c", "#2c3e50", "#0f8b8d"];
-  // 투자 규칙 아이콘: 네이비 방패 + 체크 표시
+  // 투자 현황 아이콘: 네이비 방패 + 체크 표시
   const INVEST_ICON = '<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#1f2d55"/>' +
     '<path d="M24 9l12 4.5v9c0 8-5.2 13.6-12 16.5-6.8-2.9-12-8.5-12-16.5v-9z" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/>' +
     '<path d="M18 24.5l4.2 4.2 8-8.4" fill="none" stroke="#ffd166" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -99,7 +99,7 @@
     try { host = new URL(href).hostname; } catch {}
     const make = BUILTIN[host] || BUILTIN[host.replace(/^www\./, "")] || BUILTIN["www." + host];
     if (make) { box.innerHTML = make(); return box; }
-    if (/\/invest\.html$/.test(href)) { box.innerHTML = INVEST_ICON; return box; } // 투자 규칙 페이지 전용 아이콘
+    if (/\/invest\.html$/.test(href)) { box.innerHTML = INVEST_ICON; return box; } // 투자 현황 페이지 전용 아이콘
     // 첫 글자 동그라미 (이름마다 같은 색)
     const ch = (name || "?").trim().charAt(0).toUpperCase();
     const color = COLORS[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];

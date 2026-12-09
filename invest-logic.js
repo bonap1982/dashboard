@@ -232,5 +232,21 @@ const InvestLogic = (() => {
     return { n, yes, pct: n ? (yes / n) * 100 : null };
   }
 
-  return { toKRW, positions, accountStatus, updateHigh, stopLines, stopStatus, dashIndicators, dashSignal, distancePct, lossAtStop, isLowering, sellToLimit, weightChecks, signalVerdict, simulate, reviewStatus, compliance };
+  // ── 오늘의 추천 종목 점수 ──
+  //   60일선 위(+2), 20일선>60일선(+2), RSI 40~60 눌림(+2), 20일선 ±3% 이내(+2), 60일 상승률 가산(-1~+2)
+  //   과열(RSI 기준 이상)·60일선 아래(하락 추세)는 제외 → null
+  function pickScore(q, rsiHot = 70) {
+    if (!q || !q.sma20 || !q.sma60 || q.rsi == null || typeof q.price !== "number") return null;
+    if (q.rsi >= rsiHot || q.price < q.sma60) return null;
+    let score = 2;
+    const why = ["60일선 위 상승 추세"];
+    if (q.sma20 > q.sma60) { score += 2; why.push("20일선이 60일선 위 (정배열)"); }
+    if (q.rsi >= 40 && q.rsi <= 60) { score += 2; why.push(`RSI ${q.rsi.toFixed(0)} — 과열 없이 숨 고르는 중`); }
+    const gap = (q.price / q.sma20 - 1) * 100;
+    if (Math.abs(gap) <= 3) { score += 2; why.push(`20일선과 ${gap.toFixed(1)}% 차이 — 눌림목 매수 자리`); }
+    if (q.ret60 != null) score += Math.max(-1, Math.min(2, q.ret60 / 20));
+    return { score, why };
+  }
+
+  return { pickScore, toKRW, positions, accountStatus, updateHigh, stopLines, stopStatus, dashIndicators, dashSignal, distancePct, lossAtStop, isLowering, sellToLimit, weightChecks, signalVerdict, simulate, reviewStatus, compliance };
 })();

@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#1f2d55" />
   <meta name="robots" content="noindex" />
-  <title>투자 규칙 점검</title>
+  <title>투자 현황</title>
   <!-- Pretendard 폰트 (CDN). 불러오지 못하면 시스템 폰트로 자동 대체 -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="style.css?v=261209k" />
-  <link rel="stylesheet" href="invest.css?v=261209k" />
+  <link rel="stylesheet" href="style.css?v=261209l" />
+  <link rel="stylesheet" href="invest.css?v=261209l" />
   <!-- 화면 깜빡임 방지: 대시보드와 같은 테마(라이트/다크/시스템)를 가장 먼저 적용 -->
   <script>
     (function () {
@@ -28,7 +28,7 @@
   <!-- ══ 상단: 제목 · 버튼 ══ -->
   <header class="iv-head">
     <div>
-      <h1>투자 규칙 점검</h1>
+      <h1>투자 현황</h1>
       <p id="ivSub" class="muted small">시세를 불러오는 중…</p>
     </div>
     <div class="iv-tools">
@@ -45,10 +45,13 @@
     <!-- ② 보유 종목 (줄을 누르면 이유·지표·그래프) -->
     <section id="ivHold"></section>
 
+    <!-- ③ 오늘의 추천 종목 (한국·미국 1개씩) -->
+    <section id="ivPicks"></section>
+
   </main>
 
   <footer class="iv-foot muted small">
-    본 대시보드는 개인 규칙 점검용이며 투자 자문이 아닙니다. 자동 주문 기능은 없습니다.<br />
+    이 페이지는 개인 투자 현황 확인용이며 투자 자문이 아닙니다. 자동 주문 기능은 없습니다.<br />
     시세: Yahoo Finance(지연 시세, 장 중 1분·장 마감 5분마다 갱신) · 기록은 이 브라우저와 내 동기화 서버에만 저장됩니다.
   </footer>
 
@@ -65,11 +68,11 @@
   <div id="toast" class="toast" role="status"></div>
 
   <!-- 스크립트: 설정 → 저장소 → 공통 기능 → 동기화 → 판정 로직 → 화면 -->
-  <script src="config.js?v=261209k"></script>
-  <script src="storage.js?v=261209k"></script>
-  <script src="script.js?v=261209k"></script>
-  <script src="sync.js?v=261209k"></script>
-  <script src="invest-logic.js?v=261209k"></script>
-  <script src="invest.js?v=261209k"></script>
+  <script src="config.js?v=261209l"></script>
+  <script src="storage.js?v=261209l"></script>
+  <script src="script.js?v=261209l"></script>
+  <script src="sync.js?v=261209l"></script>
+  <script src="invest-logic.js?v=261209l"></script>
+  <script src="invest.js?v=261209l"></script>
 </body>
 </html>

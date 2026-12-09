@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-// invest.js — 투자 규칙 점검 페이지 (invest.html)
+// invest.js — 투자 현황 페이지 (invest.html)
 //   · 판정은 invest-logic.js(InvestLogic)가 하고, 이 파일은 데이터 읽기·저장과 화면 그리기만 합니다
 //   · 보유 종목·평단·손절선 같은 개인 정보는 공개 코드에 넣지 않습니다
 //       → '⚙ 규칙 설정'에서 입력, 브라우저와 내 동기화 서버(Cloudflare)에만 저장
@@ -139,6 +139,39 @@
     }
   }
 
+  // ── 오늘의 추천 종목 (하루 한 번 계산해 저장, 보유 종목은 제외) ──
+  //   후보 목록은 config.js 의 portfolio.picksKR · picksUS
+  let picks = Store.get("cache.invest.picks", null);
+  let picksBusy = false;
+  async function loadPicks(force) {
+    const P = CONFIG.portfolio || {}, KR = P.picksKR || [], US = P.picksUS || [];
+    const day = keyOf(today());
+    if (picksBusy || (!force && picks && picks.date === day)) return;
+    picksBusy = true;
+    try {
+      const all = {};
+      const ask = [...KR, ...US].map((x) => x[0]);
+      for (let i = 0; i < ask.length; i += 20) {
+        const url = "https://query1.finance.yahoo.com/v7/finance/spark?symbols=" + ask.slice(i, i + 20).map(encodeURIComponent).join(",") + "&range=6mo&interval=1d";
+        const { text } = await App.fetchRelay(url);
+        ((JSON.parse(text).spark || {}).result || []).forEach((x) => {
+          try { const q = parse(x.response[0]); const ind = L.dashIndicators(q.series, q.price); if (ind) all[x.symbol] = { ...q, ...ind }; } catch { /* 이 종목만 건너뜀 */ }
+        });
+      }
+      const bare = (s) => String(s).replace(/\.(KS|KQ)$/, "");
+      const held = new Set(rules().holdings.map((x) => bare(x.symbol)));
+      const best = (list) => list.filter(([sym]) => !held.has(bare(sym)))
+        .map(([sym, name]) => ({ sym, name, q: all[sym], r: L.pickScore(all[sym], SIG.rsiHot) }))
+        .filter((x) => x.r).sort((a, b) => b.r.score - a.r.score)[0] || null;
+      const pick = (x) => x && { symbol: x.sym, name: x.name, price: x.q.price, currency: x.q.currency, chgPct: x.q.chgPct, why: x.r.why,
+        stop: Math.max(x.q.sma60, x.q.price * (1 + SIG.stopLevels[0] / 100)) };
+      picks = { date: day, at: Date.now(), kr: pick(best(KR)), us: pick(best(US)) };
+      Store.set("cache.invest.picks", picks);
+    } catch (e) {
+      if (!picks) picks = { date: "", err: e.message || "연결 오류" };
+    } finally { picksBusy = false; }
+  }
+
   // 시세 + 수동 입력 합치기 → 판정에 쓸 가격표
   function priceTable() {
     const r = rules(), man = manual(), out = {};
@@ -211,7 +244,7 @@
     E = evaluate();
     renderHeader();
     if (!E.r.holdings.length) { renderEmpty(); return; }
-    renderTop(); renderHoldings();
+    renderTop(); renderHoldings(); renderPicks();
   }
 
   function renderHeader() {
@@ -334,6 +367,29 @@
       list,
       h("p", { class: "muted small" }, fx ? `환율 ${fmtNum(fx, 2)}원${fxManual ? " (수동 입력)" : ""} 기준 원화 환산` : "환율을 불러오지 못했습니다: ", fx ? null : manualInput("FX", "KRW", "환율(원)"))));
   }
+  // ── ③ 오늘의 추천 종목 ──
+  function renderPicks() {
+    const wrap = $("#ivPicks");
+    if (!wrap) return;
+    const box = h("div", { class: "iv-box" },
+      h("div", { class: "iv-box-head" }, h("h3", { text: "오늘의 추천 종목" }), h("small", { class: "muted", text: "상승 추세 + 눌림목 · 하루 한 번 계산" })));
+    const grid = h("div", { class: "iv-picks" });
+    [["한국", picks && picks.kr], ["미국", picks && picks.us]].forEach(([lab, p]) => {
+      if (!picks || picks.err) { grid.append(h("div", { class: "iv-pick muted", text: `${lab}: ${picks && picks.err ? "불러오지 못했습니다 (" + picks.err + ")" : "계산 중…"}` })); return; }
+      if (!p) { grid.append(h("div", { class: "iv-pick muted", text: `${lab}: 오늘은 조건(상승 추세 + 눌림목)에 맞는 종목이 없습니다. 쉬는 것도 투자입니다.` })); return; }
+      grid.append(h("div", { class: "iv-pick" },
+        h("div", { class: "iv-pick-head" },
+          h("span", { class: "badge", text: lab }), h("b", { text: p.name }), h("small", { class: "muted", text: p.symbol }),
+          h("span", { class: "iv-pick-price" }, h("b", { text: px(p.price, p.currency) }), " ",
+            p.chgPct != null ? h("small", { class: updown(p.chgPct), text: `${p.chgPct > 0 ? "▲" : p.chgPct < 0 ? "▼" : ""} ${fmtNum(Math.abs(p.chgPct), 2)}%` }) : null)),
+        h("ul", null, p.why.map((t) => h("li", { text: t }))),
+        h("div", { class: "iv-pick-foot" },
+          h("small", { class: "muted", text: `손절 기준: ${px(p.stop, p.currency)} 아래로 마감하면 정리` }),
+          h("button", { class: "tool-btn", type: "button", text: "📈 그래프", onclick: () => openChart({ symbol: p.symbol, name: p.name, currency: p.currency, avg_price: null, stopLine: p.stop }) }))));
+    });
+    box.append(grid, h("p", { class: "muted small", text: "※ 정해진 규칙(추세·RSI·이동평균)으로 고른 참고 정보이며 투자 자문이 아닙니다. 매수 판단과 책임은 본인에게 있습니다." }));
+    wrap.replaceChildren(box);
+  }
   const fact = (k, v) => h("div", { class: "iv-fact" }, h("small", { class: "muted", text: k }), h("b", { text: v }));
 
   // ── 숫자 입력 칸 (천 단위 쉼표 표시) ──
@@ -400,7 +456,7 @@
         if (pts.length < 2) throw new Error("데이터가 부족합니다");
         if (cur !== range) return; // 그새 다른 기간을 눌렀으면 무시
         const sv = E.stops.find((y) => y.pos.symbol === x.symbol);
-        area.replaceChildren(lineChart(pts, x, range, sv ? sv.lines : {}));
+        area.replaceChildren(lineChart(pts, x, range, sv ? sv.lines : x.stopLine ? { violate: x.stopLine } : {}));
         const first = pts[0].v, last = pts[pts.length - 1].v, ch = (last / first - 1) * 100;
         info.replaceChildren(
           h("span", null, `${RANGES.find((y) => y[0] === range)[2]} 동안 `),
@@ -728,6 +784,7 @@
     btn.disabled = true;
     await loadPrices(force);
     renderAll();
+    if (E.r.holdings.length) loadPicks(force).then(renderPicks);
     btn.disabled = false;
     clearTimeout(timer);
     // 장이 열려 있으면 대시보드처럼 1분마다, 닫혀 있으면 캐시 시간마다 다시 받기

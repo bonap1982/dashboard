@@ -11,7 +11,7 @@
   const C = Object.assign({ refreshOpenSec: 60, refreshClosedMin: 15, stopLevels: [-10, -20, -25], takeLevels: [30, 50, 100], rsiHot: 70, picksKR: [], picksUS: [] }, CONFIG.portfolio || {});
   const KNOWN = new Map([...C.picksKR, ...C.picksUS]); // 종목코드 → 한글 이름
 
-  // ── 보유 종목: 투자 규칙 페이지(invest.html)와 같은 목록을 씀 (Store "invest.rules" 의 holdings) ──
+  // ── 보유 종목: 투자 현황 페이지(invest.html)와 같은 목록을 씀 (Store "invest.rules" 의 holdings) ──
   //   화면 계산용으로 { id, sym, name, qty, cost, currency } 모양으로 바꿔서 사용
   const rulesData = () => { const r = (Store.get("invest.rules", []) || []).find((x) => x.id === "rules"); return (r && r.data) || {}; };
   const readItems = () => (rulesData().holdings || []).map((hd) => ({ id: hd.symbol, sym: hd.symbol, name: hd.name, qty: hd.qty, cost: hd.avg_price, currency: hd.currency }));
@@ -71,42 +71,8 @@
   // ─────────────────────────────────────────────────────────────
   // 2. 매도 시그널 규칙 (위에서부터 먼저 걸리는 것 하나)
   // ─────────────────────────────────────────────────────────────
-  // 투자 규칙 페이지와 같은 규칙 (invest-logic.js 의 dashSignal)
+  // 투자 현황 페이지와 같은 규칙 (invest-logic.js 의 dashSignal)
   const signalOf = (it, q) => InvestLogic.dashSignal(it.cost, q, C, (v) => money(v, q.currency), it.qty);
-
-  // ─────────────────────────────────────────────────────────────
-  // 3. 오늘의 추천 종목 (하루 한 번 계산해 저장)
-  //    점수: 60일선 위(+2), 20일선>60일선(+2), RSI 40~60 눌림(+2), 20일선 ±3% 이내(+2), 60일 상승률 가산
-  //    과열(RSI 70 이상)·하락 추세는 제외
-  // ─────────────────────────────────────────────────────────────
-  function scorePick(q) {
-    if (!q || !q.sma20 || !q.sma60 || q.rsi == null) return null;
-    if (q.rsi >= C.rsiHot || q.price < q.sma60) return null;
-    let s = 2;
-    const why = ["60일선 위 상승 추세"];
-    if (q.sma20 > q.sma60) { s += 2; why.push("20일선이 60일선 위 (정배열)"); }
-    if (q.rsi >= 40 && q.rsi <= 60) { s += 2; why.push(`RSI ${fmtNum(q.rsi, 0)} — 과열 없이 숨 고르는 중`); }
-    const gap = (q.price / q.sma20 - 1) * 100;
-    if (Math.abs(gap) <= 3) { s += 2; why.push(`20일선과 ${fmtNum(gap, 1)}% 차이 — 눌림목 매수 자리`); }
-    if (q.ret60 != null) s += Math.max(-1, Math.min(2, q.ret60 / 20));
-    return { score: s, why };
-  }
-  async function getPicks(force) {
-    const key = App.keyOf(App.today());
-    const cached = Store.get("cache.portfolio.picks", null);
-    if (!force && cached && cached.date === key && cached.kr !== undefined) return cached;
-    const all = await fetchDaily([...C.picksKR, ...C.picksUS].map((x) => x[0]));
-    const held = new Set(items.map((x) => x.sym));
-    const best = (list) => list
-      .filter(([sym]) => !held.has(sym))
-      .map(([sym, name]) => ({ sym, name, q: all[sym], r: scorePick(all[sym]) }))
-      .filter((x) => x.r)
-      .sort((a, b) => b.r.score - a.r.score)[0] || null;
-    const pick = (x) => x && { sym: x.sym, name: x.name, price: x.q.price, currency: x.q.currency, chg: x.q.chg, why: x.r.why, stop: Math.max(x.q.sma60, x.q.price * (1 + C.stopLevels[0] / 100)) };
-    const out = { date: key, at: Date.now(), kr: pick(best(C.picksKR)), us: pick(best(C.picksUS)) };
-    Store.set("cache.portfolio.picks", out);
-    return out;
-  }
 
   // ─────────────────────────────────────────────────────────────
   // 4. 화면
@@ -117,7 +83,7 @@
   const sign = (v) => (v > 0 ? "+" : "");
   const toKRW = (v, cur) => (isKRW(cur) ? v : fx ? v * fx : null);
 
-  function render(picks) {
+  function render() {
     const body = $("#pfBody");
     body.replaceChildren();
 
@@ -140,7 +106,7 @@
             saveHoldings((hs) => [...hs, ...old.map((x) => ({ name: x.name || x.sym, symbol: x.sym, qty: x.qty, avg_price: x.cost, currency: /\.(KS|KQ)$/.test(x.sym) || /^\d{6}$/.test(x.sym) ? "KRW" : "USD", theme: null }))]);
             Store.set("portfolio.legacyDone", true); App.toast("투자 목록에 추가했습니다"); refresh();
           } }),
-          h("button", { class: "btn", type: "button", text: "추가하지 않음", onclick: () => { Store.set("portfolio.legacyDone", true); render(Store.get("cache.portfolio.picks", null)); } }))));
+          h("button", { class: "btn", type: "button", text: "추가하지 않음", onclick: () => { Store.set("portfolio.legacyDone", true); render(); } }))));
     }
 
     // ② 합계
@@ -193,25 +159,10 @@
     });
     body.append(list);
 
-    // ④ 오늘의 추천 종목
-    const pk = h("div", { class: "pf-picks" }, h("h3", { class: "mk-col-title", text: "오늘의 추천 종목" }));
-    const box = h("div", { class: "pf-pick-grid" });
-    [["한국", picks && picks.kr], ["미국", picks && picks.us]].forEach(([lab, p]) => {
-      if (!picks) { box.append(h("div", { class: "pf-pick muted", text: `${lab}: 계산 중…` })); return; }
-      if (!p) { box.append(h("div", { class: "pf-pick muted", text: `${lab}: 오늘은 조건(상승 추세 + 눌림목)에 맞는 종목이 없습니다. 쉬는 것도 투자입니다.` })); return; }
-      box.append(h("div", { class: "pf-pick" },
-        h("div", { class: "pf-pick-head" }, h("span", { class: "badge", text: lab }), h("b", { text: p.name }), h("small", { class: "muted", text: p.sym }),
-          h("span", { class: "pf-pick-price" }, money(p.price, p.currency), " ", h("small", { class: cls(p.chg), text: `${sign(p.chg)}${fmtNum(p.chg, 2)}%` }))),
-        h("ul", null, p.why.map((t) => h("li", { text: t }))),
-        h("small", { class: "muted", text: `손절 기준: ${money(p.stop, p.currency)} 아래로 마감하면 정리` })));
-    });
-    pk.append(box);
-    body.append(pk);
-
     // ⑤ 상태 줄
     body.append(h("p", { class: "status" + (lastErr ? " err" : "") },
       lastErr ? `⚠ 갱신 실패 (${lastErr})${lastOk ? " · 마지막 성공 " + fmtTime(new Date(lastOk)) : ""}` : lastOk ? `업데이트 ${fmtTime(new Date(lastOk))} · ${anyOpen ? "장 중 1분마다" : `장 마감 · ${C.refreshClosedMin}분마다`} 갱신 · 시세는 지연될 수 있음(한국 약 20분)` : "불러오는 중…"));
-    body.append(h("p", { class: "muted small pf-note", text: `※ 시그널과 추천은 실제 시세에 정해진 규칙(단계별 손절 ${C.stopLevels.join("/")}%·익절 +${C.takeLevels.join("/+")}%, 이동평균, RSI)을 적용한 참고 정보입니다. 투자 판단과 책임은 본인에게 있습니다.` }));
+    body.append(h("p", { class: "muted small pf-note", text: `※ 시그널은 실제 시세에 정해진 규칙(단계별 손절 ${C.stopLevels.join("/")}%·익절 +${C.takeLevels.join("/+")}%, 이동평균, RSI)을 적용한 참고 정보입니다. 투자 판단과 책임은 본인에게 있습니다.` }));
   }
 
   // ─────────────────────────────────────────────────────────────
@@ -234,13 +185,13 @@
     if (items.some((x) => bare(x.sym) === bare(s))) { App.toast("이미 있는 종목입니다. 수량·평단은 투자 페이지의 ⚙ 규칙 설정에서 고치세요"); return; }
     saveHoldings((hs) => [...hs, { name: KNOWN.get(s) || found.name, symbol: s, qty, avg_price: cost, currency: found.currency === "KRW" ? "KRW" : "USD", theme: null }]);
     App.toast(`${KNOWN.get(s) || found.name} 추가됨`);
-    render(Store.get("cache.portfolio.picks", null));
+    render();
   }
   function remove(id) {
     const it = items.find((x) => x.id === id);
     if (!it || !App.ask(`${it.name || it.sym}을(를) 포트폴리오에서 삭제할까요?`)) return;
     saveHoldings((hs) => hs.filter((x) => x.symbol !== id));
-    render(Store.get("cache.portfolio.picks", null));
+    render();
   }
 
   // ─────────────────────────────────────────────────────────────
@@ -260,8 +211,7 @@
     } catch (e) {
       lastErr = e.message || "연결 오류";
     }
-    render(Store.get("cache.portfolio.picks", null));
-    try { render(await getPicks(forcePicks)); } catch { /* 추천은 다음 갱신 때 다시 */ }
+    render();
     btn.disabled = false;
     schedule();
   }
