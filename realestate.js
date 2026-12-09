@@ -266,6 +266,11 @@ window.RealEstate = (() => {
       const add = (Array.isArray(src.items) ? src.items : []).filter((x) => x && x.name && PURPOSES.includes(x.purpose));
       if (!add.length) throw new Error("넣을 아파트가 없습니다");
       const cur = read();
+      // 일부 칸만 고치는 링크(merge)인데 이 기기에 그 아파트가 없으면 넣지 않음 (빈 아파트가 생겨 0원으로 덮이는 것 방지)
+      const missing = add.filter((x) => x.merge && !cur.items.some((y) => y.name === x.name));
+      if (missing.length) throw new Error(`이 기기에 아직 '${missing.map((x) => x.name).join(", ")}'이(가) 없습니다. 동기화가 끝난 뒤(잠시 후) 다시 열어 주세요`);
+      const noPrice = add.filter((x) => !x.merge && !(Number(x.price) > 0));
+      if (noPrice.length) throw new Error(`시세가 없는 아파트는 넣을 수 없습니다: ${noPrice.map((x) => x.name).join(", ")}`);
       const lines = add.map((x) => `· [${x.purpose} 목적] ${x.name}${cur.items.some((y) => y.name === x.name) ? " (고침)" : " (추가)"}`);
       if (!window.confirm("부동산 탭에 아래 내용을 넣을까요?\n\n" + lines.join("\n"))) return false;
       const merged = add.map((x) => { const old = cur.items.find((y) => y.name === x.name); const { merge, ...v } = x; return merge && old ? { ...old, ...v } : v; });
