@@ -634,3 +634,9 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--navy); f
   .pf-weight { display: none; }
   .pf-sig { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* 포트폴리오: 투자 페이지와 같은 목록 안내, 예전 대시보드 전용 종목 안내 */
+.pf-share { margin: -4px 0 10px; }
+.pf-legacy { background: var(--soft); border: 1px dashed var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; font-size: 0.88rem; }
+.pf-legacy p { margin: 0 0 8px; }
+.pf-legacy-btns { display: flex; gap: 8px; flex-wrap: wrap; }

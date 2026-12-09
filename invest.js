@@ -938,6 +938,8 @@
     $$(".iv-tab").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
     $("#ivRefresh").addEventListener("click", () => refresh(true));
     $("#ivRulesBtn").addEventListener("click", openRules);
+    // 같은 PC의 다른 탭(대시보드 포트폴리오)에서 보유 종목을 고치면 바로 반영
+    window.addEventListener("storage", (e) => { if (e.key && e.key.endsWith("invest.rules")) refresh(); });
     App.on("resume", () => refresh());
     App.on("sync-updated", () => renderAll()); // 다른 기기에서 바뀐 규칙·기록 반영
     showTab(Store.get("invest.tab", "summary"));

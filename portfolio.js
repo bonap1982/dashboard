@@ -11,7 +11,25 @@
   const C = Object.assign({ refreshOpenSec: 60, refreshClosedMin: 15, stopLevels: [-10, -20, -25], takeLevels: [30, 50, 100], rsiHot: 70, picksKR: [], picksUS: [] }, CONFIG.portfolio || {});
   const KNOWN = new Map([...C.picksKR, ...C.picksUS]); // 종목코드 → 한글 이름
 
-  let items = Store.get("portfolio", []);          // [{ id, sym, name, qty, cost }]
+  // ── 보유 종목: 투자 규칙 페이지(invest.html)와 같은 목록을 씀 (Store "invest.rules" 의 holdings) ──
+  //   화면 계산용으로 { id, sym, name, qty, cost, currency } 모양으로 바꿔서 사용
+  const rulesData = () => { const r = (Store.get("invest.rules", []) || []).find((x) => x.id === "rules"); return (r && r.data) || {}; };
+  const readItems = () => (rulesData().holdings || []).map((hd) => ({ id: hd.symbol, sym: hd.symbol, name: hd.name, qty: hd.qty, cost: hd.avg_price, currency: hd.currency }));
+  function saveHoldings(fn) { // fn: 지금 목록 → 새 목록
+    const data = rulesData();
+    Store.set("invest.rules", [{ id: "rules", data: { ...data, holdings: fn((data.holdings || []).slice()) } }]);
+    items = readItems();
+  }
+  // 한국 6자리 코드(예: 005930)는 코스피(.KS)·코스닥(.KQ)을 모두 물어봄
+  const candidates = (sym) => (/^\d{6}$/.test(sym) ? [sym + ".KS", sym + ".KQ"] : [sym]);
+  const bare = (sym) => String(sym).replace(/\.(KS|KQ)$/, ""); // 같은 종목 비교용
+  let items = readItems();
+  // 예전에 대시보드에만 저장했던 종목 (Store "portfolio") — 투자 목록에 없는 것만 안내
+  const legacyOnly = () => {
+    if (Store.get("portfolio.legacyDone", false)) return [];
+    const have = new Set(items.map((x) => bare(x.sym)));
+    return (Store.get("portfolio", []) || []).filter((x) => x && x.sym && !have.has(bare(x.sym)));
+  };
   let quotes = {};                                  // 종목코드 → 시세·지표
   let fx = null;                                    // 원·달러 환율
   let lastOk = 0, lastErr = "", timer = null, anyOpen = false;
@@ -110,6 +128,20 @@
     const form = h("form", { class: "pf-form", onsubmit: (e) => { e.preventDefault(); add(sym.value, qty.value, cost.value); } },
       sym, qty, cost, h("button", { class: "btn", type: "submit", text: "추가" }));
     body.append(form);
+    body.append(h("p", { class: "muted small pf-share", text: "보유 종목은 투자 페이지(빠른 링크 '투자')와 같은 목록입니다. 한쪽에서 고치면 다른 쪽도 바뀝니다." }));
+
+    // 예전에 대시보드에만 저장했던 종목이 있으면 한 번 안내
+    const old = legacyOnly();
+    if (old.length) {
+      body.append(h("div", { class: "pf-legacy" },
+        h("p", null, h("b", { text: "예전 대시보드 목록에만 있는 종목: " }), old.map((x) => `${x.name || x.sym}(${x.sym}) ${x.qty}주 · 평단 ${x.cost}`).join(", ")),
+        h("div", { class: "pf-legacy-btns" },
+          h("button", { class: "btn", type: "button", text: "투자 목록에 추가", onclick: () => {
+            saveHoldings((hs) => [...hs, ...old.map((x) => ({ name: x.name || x.sym, symbol: x.sym, qty: x.qty, avg_price: x.cost, currency: /\.(KS|KQ)$/.test(x.sym) || /^\d{6}$/.test(x.sym) ? "KRW" : "USD", theme: null }))]);
+            Store.set("portfolio.legacyDone", true); App.toast("투자 목록에 추가했습니다"); refresh();
+          } }),
+          h("button", { class: "btn", type: "button", text: "추가하지 않음", onclick: () => { Store.set("portfolio.legacyDone", true); render(Store.get("cache.portfolio.picks", null)); } }))));
+    }
 
     // ② 합계
     let tv = 0, tc = 0, missing = 0;
@@ -179,7 +211,7 @@
     // ⑤ 상태 줄
     body.append(h("p", { class: "status" + (lastErr ? " err" : "") },
       lastErr ? `⚠ 갱신 실패 (${lastErr})${lastOk ? " · 마지막 성공 " + fmtTime(new Date(lastOk)) : ""}` : lastOk ? `업데이트 ${fmtTime(new Date(lastOk))} · ${anyOpen ? "장 중 1분마다" : `장 마감 · ${C.refreshClosedMin}분마다`} 갱신 · 시세는 지연될 수 있음(한국 약 20분)` : "불러오는 중…"));
-    body.append(h("p", { class: "muted small pf-note", text: "※ 시그널과 추천은 실제 시세에 정해진 규칙(손절 -8%, 이동평균, RSI)을 적용한 참고 정보입니다. 투자 판단과 책임은 본인에게 있습니다." }));
+    body.append(h("p", { class: "muted small pf-note", text: `※ 시그널과 추천은 실제 시세에 정해진 규칙(단계별 손절 ${C.stopLevels.join("/")}%·익절 +${C.takeLevels.join("/+")}%, 이동평균, RSI)을 적용한 참고 정보입니다. 투자 판단과 책임은 본인에게 있습니다.` }));
   }
 
   // ─────────────────────────────────────────────────────────────
@@ -199,17 +231,15 @@
     }
     if (!found) { App.toast("시세를 찾지 못했습니다. 종목코드를 확인하세요"); return; }
     quotes[s] = found;
-    items = Store.get("portfolio", []);
-    items.push({ id: uid(), sym: s, name: KNOWN.get(s) || found.name, qty, cost });
-    Store.set("portfolio", items);
+    if (items.some((x) => bare(x.sym) === bare(s))) { App.toast("이미 있는 종목입니다. 수량·평단은 투자 페이지의 ⚙ 규칙 설정에서 고치세요"); return; }
+    saveHoldings((hs) => [...hs, { name: KNOWN.get(s) || found.name, symbol: s, qty, avg_price: cost, currency: found.currency === "KRW" ? "KRW" : "USD", theme: null }]);
     App.toast(`${KNOWN.get(s) || found.name} 추가됨`);
     render(Store.get("cache.portfolio.picks", null));
   }
   function remove(id) {
     const it = items.find((x) => x.id === id);
     if (!it || !App.ask(`${it.name || it.sym}을(를) 포트폴리오에서 삭제할까요?`)) return;
-    items = items.filter((x) => x.id !== id);
-    Store.set("portfolio", items);
+    saveHoldings((hs) => hs.filter((x) => x.symbol !== id));
     render(Store.get("cache.portfolio.picks", null));
   }
 
@@ -221,10 +251,11 @@
     btn.disabled = true;
     try {
       const syms = [...new Set(items.map((x) => x.sym))];
-      const r = await fetchDaily([...syms, "KRW=X"]);
+      const r = await fetchDaily([...new Set([...syms.flatMap(candidates), "KRW=X"])]);
       if (r["KRW=X"]) fx = r["KRW=X"].price;
       quotes = Object.assign(quotes, r);
-      anyOpen = syms.some((s) => r[s] && r[s].open);
+      syms.forEach((s) => { const hit = candidates(s).find((c) => r[c]); if (hit) quotes[s] = r[hit]; });
+      anyOpen = syms.some((s) => quotes[s] && quotes[s].open);
       lastOk = Date.now(); lastErr = "";
     } catch (e) {
       lastErr = e.message || "연결 오류";
@@ -244,7 +275,9 @@
     init() {
       $("#pfRefresh").addEventListener("click", () => refresh(true));
       // 다른 기기에서 바뀐 포트폴리오가 동기화로 들어오면 다시 계산
-      App.on("sync-updated", () => { items = Store.get("portfolio", []); refresh(); });
+      App.on("sync-updated", () => { items = readItems(); refresh(); });
+      // 같은 PC의 다른 탭(투자 페이지)에서 보유 종목을 고치면 바로 반영
+      window.addEventListener("storage", (e) => { if (e.key && e.key.endsWith("invest.rules")) { items = readItems(); refresh(); } });
       document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastOk > 60000) refresh(); });
       render(null);
       refresh();
