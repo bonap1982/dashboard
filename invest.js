@@ -534,6 +534,54 @@
     el.append(h("div", { class: "iv-grid2" }, todo,
       h("div", { class: "iv-box" }, h("h3", { text: "구역별 비중" }), Pension.donut([{ name: "주식", value: sVal }, { name: "퇴직연금", value: pVal }, ...(hasR ? [{ name: "부동산(순자산)", value: Math.max(rVal, 0) }] : [])]),
         h("p", { class: "muted small", text: "주식은 손절·익절·비중 규칙, 퇴직연금은 리밸런싱·위험자산 한도, 부동산은 시세 갱신·대출·보증금으로 따로 판정합니다." }))));
+    // 전체 자산 월별 기록: 시세가 다 들어왔을 때만 이번 달 값을 남김(3시간 간격으로 덮어씀 → 그달 마지막으로 본 값 = 월말 값)
+    const okS = !hasS || (market.at && E.fx && !E.pos.missing.length), okP = !hasP || pVal > 0;
+    if (okS && okP) saveTotalMonth(hasS ? sVal : 0, hasP ? pVal : 0, hasR ? rVal : 0);
+    el.append(totalMonthBox(hasS, hasP, hasR));
+  }
+  // ── 전체 자산 월별 추이 ──
+  //   이번 달부터: 화면을 열면 자동 기록("tm:YYYY-MM")
+  //   그 전 달: 퇴직연금 월말 기록(pm:) · 부동산 월별 기록(rm:)으로 채우고, 주식은 기록이 없어 '—'
+  function saveTotalMonth(sv, pv, rv) {
+    const id = "tm:" + todayKey().slice(0, 7), old = st(id);
+    if (old && Date.now() - (old.at || 0) < 3 * 36e5) return;
+    setSt(id, { stock: Math.round(sv), pension: Math.round(pv), re: Math.round(rv), at: Date.now() });
+  }
+  function totalMonths(hasS, hasP, hasR) {
+    const all = stateList(), by = {};
+    const get = (m) => (by[m] = by[m] || { month: m });
+    all.forEach((x) => {
+      const k = /^(tm|pm|rm):(\d{4}-\d{2})$/.exec(x.id || "");
+      if (!k) return;
+      const r = get(k[2]);
+      if (k[1] === "tm") r.tm = x; else if (k[1] === "pm") r.pm = x.value; else r.rm = x.equity;
+    });
+    return Object.values(by).sort((a, b) => (a.month < b.month ? -1 : 1)).map((r) => {
+      const stock = r.tm ? r.tm.stock : null, pension = r.tm ? r.tm.pension : r.pm ?? null, re = r.tm ? r.tm.re : r.rm ?? null;
+      const parts = [hasS ? stock : 0, hasP ? pension : 0, hasR ? re : 0];
+      return { month: r.month, stock, pension, re, auto: !!r.tm, full: parts.every((v) => v != null), value: parts.reduce((a, v) => a + (v || 0), 0) };
+    });
+  }
+  function totalMonthBox(hasS, hasP, hasR) {
+    const rows = totalMonths(hasS, hasP, hasR), cur = todayKey().slice(0, 7);
+    const box = h("div", { class: "iv-box" }, h("div", { class: "iv-box-head" }, h("h3", { text: "전체 자산 월별 추이" }),
+      h("small", { class: "muted", text: "이번 달부터 화면을 열 때 자동 기록 · 지난 달은 퇴직연금·부동산 월별 기록으로 채움" })));
+    if (!rows.length) { box.append(h("p", { class: "muted small", text: "아직 기록이 없습니다. 시세를 다 불러오면 이번 달 값이 자동으로 남습니다." })); return box; }
+    const full = rows.filter((r) => r.full);
+    if (full.length >= 2) box.append(Pension.monthChart(full.map((r) => ({ month: r.month, value: r.value }))));
+    else box.append(h("p", { class: "muted small", text: "그래프는 세 구역 값이 모두 있는 달이 두 달 이상 쌓이면 보여 줍니다." }));
+    const cell = (v, on) => h("td", { class: "num" }, !on ? h("span", { class: "muted", text: "" }) : v == null ? h("span", { class: "muted", text: "—" }) : h("span", { text: won(v) }));
+    box.append(h("div", { class: "iv-scroll" }, h("table", { class: "iv-table" },
+      h("thead", null, h("tr", null, ["월", hasS ? "주식" : "", hasP ? "퇴직연금" : "", hasR ? "부동산 순자산" : "", "합계", "전월 대비"].map((t, i) => h("th", { class: i ? "num" : "", text: t })))),
+      h("tbody", null, rows.slice().reverse().map((r) => {
+        const prev = rows[rows.indexOf(r) - 1], d = prev && prev.full && r.full ? r.value - prev.value : null;
+        return h("tr", null,
+          h("td", null, h("b", { text: r.month }), r.month === cur ? h("small", { class: "muted", text: " (진행 중)" }) : null),
+          cell(r.stock, hasS), cell(r.pension, hasP), cell(r.re, hasR),
+          h("td", { class: "num" }, h("b", { text: won(r.value) }), r.full ? null : h("small", { class: "muted", text: " 일부" })),
+          h("td", { class: "num" }, h("span", { class: updown(d), text: d == null ? "—" : `${d >= 0 ? "+" : ""}${won(d)}` })));
+      })))));
+    return box;
   }
 
   // ── ③ 오늘의 추천 종목 ──
