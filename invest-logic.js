@@ -248,5 +248,55 @@ const InvestLogic = (() => {
     return { score, why };
   }
 
-  return { pickScore, toKRW, positions, accountStatus, updateHigh, stopLines, stopStatus, dashIndicators, dashSignal, distancePct, lossAtStop, isLowering, sellToLimit, weightChecks, signalVerdict, simulate, reviewStatus, compliance };
+  // ═════════ 퇴직연금 (주식 규칙과 섞지 않음: 리밸런싱·위험자산 한도만) ═════════
+
+  // 자산군별 합계·비중 (평가금액 기준). classes 순서대로, 상품이 없는 자산군도 0으로 포함
+  function pensionClasses(products, classes) {
+    const list = (products || []).filter((p) => p.value > 0);
+    const total = list.reduce((a, p) => a + p.value, 0);
+    const principal = list.reduce((a, p) => a + (p.principal || 0), 0);
+    const names = [...(classes || [])];
+    list.forEach((p) => { if (!names.includes(p.asset_class)) names.push(p.asset_class || "기타"); });
+    const rows = names.map((cls) => {
+      const v = list.filter((p) => (p.asset_class || "기타") === cls).reduce((a, p) => a + p.value, 0);
+      return { cls, value: v, weight: total ? (v / total) * 100 : 0 };
+    });
+    return { total, principal, plPct: principal ? (total / principal - 1) * 100 : null, rows };
+  }
+
+  // 리밸런싱: 목표 비중과 현재 비중 차이(%p)
+  //   |차이| ≥ 위반 기준 → 'violate'(리밸런싱 필요), ≥ 경고 기준 → 'warn'(리밸런싱 검토)
+  //   amount: 목표에 맞추려면 사야(+) / 팔아야(−) 할 금액 (총액은 그대로 둔다고 가정)
+  //   목표가 비어 있으면(null) 현재 비중을 목표로 봄 → 차이 0
+  function rebalance(rows, targets, total, warnPp = 5, violatePp = 10) {
+    return rows.map((r) => {
+      const t = targets && targets[r.cls] != null && targets[r.cls] !== "" ? Number(targets[r.cls]) : r.weight;
+      const diffPp = Math.round((r.weight - t) * 100) / 100;
+      const a = Math.abs(diffPp);
+      const level = a >= violatePp ? "violate" : a >= warnPp ? "warn" : "ok";
+      return { ...r, target: t, diffPp, level, amount: (t / 100) * total - r.value };
+    });
+  }
+  // 목표 비중 합계 (100%가 아니면 화면에서 알림)
+  const targetSum = (rows, targets) => rows.reduce((a, r) => a + (targets && targets[r.cls] != null && targets[r.cls] !== "" ? Number(targets[r.cls]) : r.weight), 0);
+
+  // 위험자산 한도: 계좌 종류(DC·IRP 등)별로 따로 계산
+  //   위험자산 = 자산군이 riskClasses 에 있는 상품 (상품에 risk:true/false 가 있으면 그걸 우선)
+  //   한도 초과 → 'violate', 한도 -5%p 이상 → 'warn'
+  function riskByAccount(products, riskClasses, limitPct = 70, accounts = ["DC", "IRP"]) {
+    return accounts.map((acc) => {
+      const list = (products || []).filter((p) => p.account === acc && p.value > 0);
+      const total = list.reduce((a, p) => a + p.value, 0);
+      const isRisk = (p) => (typeof p.risk === "boolean" ? p.risk : (riskClasses || []).includes(p.asset_class));
+      const risk = list.filter(isRisk).reduce((a, p) => a + p.value, 0);
+      const pct = total ? Math.round((risk / total) * 10000) / 100 : 0;
+      const level = !total ? "ok" : pct > limitPct ? "violate" : pct >= limitPct - 5 ? "warn" : "ok";
+      return { account: acc, total, risk, pct, limit: limitPct, level, room: total ? (limitPct / 100) * total - risk : 0 };
+    }).filter((x) => x.total > 0);
+  }
+
+  // KPI 진행률: 목표 금액 대비 현재 금액 (%)
+  const kpiProgress = (current, goal) => (goal > 0 ? (current / goal) * 100 : null);
+
+  return { pensionClasses, rebalance, targetSum, riskByAccount, kpiProgress, pickScore, toKRW, positions, accountStatus, updateHigh, stopLines, stopStatus, dashIndicators, dashSignal, distancePct, lossAtStop, isLowering, sellToLimit, weightChecks, signalVerdict, simulate, reviewStatus, compliance };
 })();

@@ -189,6 +189,55 @@ t("지표: 마지막 종가를 현재가로 맞추고 20개 미만이면 없음"
   eq(k.high20, 200); eq(k.rsi, 100); eq(k.sma60, null);
 });
 
+// ── 퇴직연금 (예시 숫자) ──
+const PP = [
+  { name: "A", account: "DC", asset_class: "주식형", value: 600, principal: 500 },
+  { name: "B", account: "DC", asset_class: "채권형", value: 300, principal: 300 },
+  { name: "C", account: "DC", asset_class: "TDF", value: 100, principal: 100 },
+  { name: "D", account: "IRP", asset_class: "주식형", value: 200, principal: 100 },
+  { name: "E", account: "변액연금", asset_class: "기타", value: 800, principal: 1000 },
+  { name: "F", account: "DC", asset_class: "주식형", value: 0, principal: 0 },
+];
+t("퇴직연금 자산군 합계·비중·수익률", () => {
+  const c = L.pensionClasses(PP, ["주식형", "채권형", "TDF", "현금성·원리금보장", "기타"]);
+  eq(c.total, 2000); eq(c.principal, 2000); eq(c.plPct, 0);
+  eq(c.rows.find((r) => r.cls === "주식형").weight, 40);
+  eq(c.rows.find((r) => r.cls === "현금성·원리금보장").value, 0, "상품 없는 자산군도 0으로");
+});
+t("리밸런싱: ±5%p 검토 / ±10%p 필요 / 사고팔 금액", () => {
+  const c = L.pensionClasses(PP, ["주식형", "채권형", "TDF", "기타"]);
+  const r = L.rebalance(c.rows, { "주식형": 30, "채권형": 10, "TDF": 5, "기타": 55 }, c.total, 5, 10);
+  const g = (k) => r.find((x) => x.cls === k);
+  eq(g("주식형").diffPp, 10); eq(g("주식형").level, "violate"); eq(g("주식형").amount, -200, "30% 맞추려면 200 매도");
+  eq(g("채권형").diffPp, 5); eq(g("채권형").level, "warn");
+  eq(g("TDF").diffPp, 0); eq(g("TDF").level, "ok");
+  eq(g("기타").diffPp, -15); eq(g("기타").level, "violate"); eq(g("기타").amount, 300, "300 매수");
+});
+t("리밸런싱: 목표가 비어 있으면 현재 비중 = 목표", () => {
+  const c = L.pensionClasses(PP, ["주식형"]);
+  const r = L.rebalance(c.rows, { "주식형": null }, c.total);
+  eq(r[0].diffPp, 0); eq(r[0].level, "ok");
+  eq(L.targetSum(c.rows, {}), 100);
+});
+t("위험자산 한도: 계좌별 계산, 변액연금 제외", () => {
+  const k = L.riskByAccount(PP, ["주식형", "기타"], 70);
+  eq(k.length, 2);
+  const dc = k.find((x) => x.account === "DC"), irp = k.find((x) => x.account === "IRP");
+  eq(dc.pct, 60); eq(dc.level, "ok"); eq(dc.room, 100, "한도까지 100 여유");
+  eq(irp.pct, 100); eq(irp.level, "violate");
+});
+t("위험자산 한도: 한도 -5%p 이상은 경고, 상품별 risk 지정 우선", () => {
+  const P2 = [{ account: "DC", asset_class: "주식형", value: 66 }, { account: "DC", asset_class: "채권형", value: 34 }];
+  eq(L.riskByAccount(P2, ["주식형"], 70)[0].level, "warn");
+  eq(L.riskByAccount(P2, ["주식형"], 70)[0].pct, 66);
+  const P3 = [{ account: "DC", asset_class: "TDF", value: 50, risk: true }, { account: "DC", asset_class: "주식형", value: 50, risk: false }];
+  eq(L.riskByAccount(P3, ["주식형"], 70)[0].pct, 50);
+});
+t("KPI 진행률", () => {
+  eq(L.kpiProgress(310034755, 2000000000), 15.501737750);
+  eq(L.kpiProgress(1, 0), null);
+});
+
 // ── 결과 표시 ──
 const pass = results.filter((r) => r[0]).length;
 document.getElementById("sum").textContent = `통과 ${pass} / ${results.length}`;

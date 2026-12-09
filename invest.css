@@ -327,3 +327,35 @@
 .iv-pick-price { margin-left: auto; font-variant-numeric: tabular-nums; }
 .iv-pick ul { margin: 0; padding-left: 18px; font-size: 0.88rem; line-height: 1.6; }
 .iv-pick-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* ══ 구역 탭 · 통합 요약 · 퇴직연금 ══ */
+.iv-zone { display: flex; flex-direction: column; gap: 14px; }
+.iv-zone > section { display: flex; flex-direction: column; gap: 14px; }
+.iv-tabs { margin-bottom: 0; }
+.iv-tab { font-size: 1rem; }
+.iv-tab-n:empty { display: none; }
+.iv-tab-n { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 999px; font-size: 0.74rem; line-height: 18px; text-align: center; }
+.iv-tab-n.lv-violate { background: var(--bad-bg); color: var(--bad); }
+.iv-tab-n.lv-warn { background: var(--warn-bg); color: var(--warn); }
+.iv-zone-tag { display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 0.72rem; font-weight: 800; background: var(--navy-soft); color: var(--navy); }
+.iv-zone-tag.pension { background: var(--soft); color: var(--muted); border: 1px solid var(--line); }
+.iv-bar-target { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1px; border-radius: 2px; background: var(--ink); }
+.iv-table tr.iv-dim td { color: var(--muted); }
+.iv-month-form { display: grid; grid-template-columns: 150px 1fr 140px auto; gap: 8px; margin-bottom: 10px; }
+.iv-checks { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 4px 0 10px; font-size: 0.9rem; }
+.iv-checks label { display: inline-flex; gap: 4px; align-items: center; }
+.iv-line .ax { fill: var(--muted); font-size: 11px; }
+.iv-line .ln { fill: none; stroke: var(--navy); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.iv-line .dot { fill: var(--navy); stroke: var(--card); stroke-width: 2; }
+@media (max-width: 600px) {
+  .iv-month-form { grid-template-columns: 1fr 1fr; }
+  .iv-month-form button { grid-column: 1 / -1; }
+  .iv-tab { padding: 10px 10px; }
+}
+
+/* 범례: 이름이 줄바꿈되지 않게 */
+.iv-legend li { flex-wrap: wrap; }
+.iv-legend li > span:nth-child(2), .iv-legend b { white-space: nowrap; }
+
+/* 월별 꺾은선 높이 제한 */
+.iv-box > svg.iv-line { max-height: 260px; }
