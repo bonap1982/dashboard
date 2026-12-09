@@ -8,7 +8,7 @@
 // ─────────────────────────────────────────────────────────────
 (() => {
   const { h, $, fmtNum, uid, fmtTime } = App;
-  const C = Object.assign({ refreshOpenSec: 60, refreshClosedMin: 15, stopLossPct: -8, takeProfitPct: 20, trailingPct: 8, rsiHot: 70, picksKR: [], picksUS: [] }, CONFIG.portfolio || {});
+  const C = Object.assign({ refreshOpenSec: 60, refreshClosedMin: 15, stopLevels: [-10, -20, -25], takeLevels: [30, 50, 100], rsiHot: 70, picksKR: [], picksUS: [] }, CONFIG.portfolio || {});
   const KNOWN = new Map([...C.picksKR, ...C.picksUS]); // 종목코드 → 한글 이름
 
   let items = Store.get("portfolio", []);          // [{ id, sym, name, qty, cost }]
@@ -54,7 +54,7 @@
   // 2. 매도 시그널 규칙 (위에서부터 먼저 걸리는 것 하나)
   // ─────────────────────────────────────────────────────────────
   // 투자 규칙 페이지와 같은 규칙 (invest-logic.js 의 dashSignal)
-  const signalOf = (it, q) => InvestLogic.dashSignal(it.cost, q, C, (v) => money(v, q.currency));
+  const signalOf = (it, q) => InvestLogic.dashSignal(it.cost, q, C, (v) => money(v, q.currency), it.qty);
 
   // ─────────────────────────────────────────────────────────────
   // 3. 오늘의 추천 종목 (하루 한 번 계산해 저장)
@@ -84,7 +84,7 @@
       .map(([sym, name]) => ({ sym, name, q: all[sym], r: scorePick(all[sym]) }))
       .filter((x) => x.r)
       .sort((a, b) => b.r.score - a.r.score)[0] || null;
-    const pick = (x) => x && { sym: x.sym, name: x.name, price: x.q.price, currency: x.q.currency, chg: x.q.chg, why: x.r.why, stop: Math.max(x.q.sma60, x.q.price * (1 + C.stopLossPct / 100)) };
+    const pick = (x) => x && { sym: x.sym, name: x.name, price: x.q.price, currency: x.q.currency, chg: x.q.chg, why: x.r.why, stop: Math.max(x.q.sma60, x.q.price * (1 + C.stopLevels[0] / 100)) };
     const out = { date: key, at: Date.now(), kr: pick(best(C.picksKR)), us: pick(best(C.picksUS)) };
     Store.set("cache.portfolio.picks", out);
     return out;

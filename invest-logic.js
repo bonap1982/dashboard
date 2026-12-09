@@ -78,7 +78,7 @@ const InvestLogic = (() => {
   }
 
   // ── 3-1. 대시보드·투자 페이지 공통 매도 시그널 (두 화면이 같은 코드·같은 숫자를 씀) ──
-  //   숫자 기준은 config.js 의 portfolio (stopLossPct·takeProfitPct·trailingPct·rsiHot)
+  //   숫자 기준은 config.js 의 portfolio (stopLevels·takeLevels·rsiHot)
 
   // 지표: 종가 배열의 마지막 값을 현재가로 맞춘 뒤 20·60일 이동평균, RSI(14), 20일 최고가, 60일 수익률
   function dashIndicators(closes, price) {
@@ -107,28 +107,57 @@ const InvestLogic = (() => {
   }
 
   // 시그널: lv = sell(매도) / warn(주의·익절) / hold(보유), label = 짧은 판정, why = 이유
-  //   P = 가격을 글자로 바꾸는 함수 (원·달러 표시)
-  function dashSignal(cost, q, C, P) {
+  //   단계별 손절·익절 (config.js portfolio 의 stopLevels·takeLevels)
+  //   각 단계에서 '원래 수량의 1/3'씩 → 앞 단계를 실행했다고 보고 지금 수량 기준 1차 1/3, 2차 1/2, 3차 전량
+  //   P = 가격을 글자로 바꾸는 함수 (원·달러 표시), qty = 지금 보유 수량
+  function dashSignal(cost, q, C, P, qty) {
     const f1 = (v) => (Math.round(v * 10) / 10).toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-    const pl = Math.round((q.price / cost - 1) * 10000) / 100; // 소수 둘째 자리 반올림 (-7.9999…%가 -8%를 놓치지 않게)
-    const stop = cost * (1 + C.stopLossPct / 100);          // 손절선
-    const trail = q.high20 * (1 - C.trailingPct / 100);      // 이익 지키기 선
-    const base = { pl, stop, trail };
-    if (pl <= C.stopLossPct)
-      return { ...base, lv: "sell", label: "손절", why: `매수가 대비 ${f1(pl)}%로 손절선(${C.stopLossPct}%)에 닿았습니다. 원칙대로 정리하고 다음 기회를 보세요.` };
+    const pl = Math.round((q.price / cost - 1) * 10000) / 100; // 소수 둘째 자리 반올림 (-9.9999…%가 -10%를 놓치지 않게)
+    const stops = (C.stopLevels || [-10, -20, -25]).slice().sort((a, b) => b - a);   // -10, -20, -25
+    const takes = (C.takeLevels || [30, 50, 100]).slice().sort((a, b) => a - b);     // 30, 50, 100
+    const priceAt = (lv) => cost * (1 + lv / 100);
+    const stopStage = stops.filter((lv) => pl <= lv).length;   // 닿은 손절 단계 수 (0~3)
+    const takeStage = takes.filter((lv) => pl >= lv).length;   // 닿은 익절 단계 수 (0~3)
+    const nextStop = stops[stopStage] != null ? { n: stopStage + 1, lv: stops[stopStage], price: priceAt(stops[stopStage]) } : null;
+    const nextTake = takes[takeStage] != null ? { n: takeStage + 1, lv: takes[takeStage], price: priceAt(takes[takeStage]) } : null;
+    const firstStop = { n: 1, lv: stops[0], price: priceAt(stops[0]) };
+    // 팔 수량: 앞 단계를 실행했다고 보고 지금 수량의 1/3 → 1/2 → 전량
+    const share = (stage, total) => {
+      if (!(qty > 0)) return null;
+      const left = total - stage + 1;              // 남은 단계 수 (3단계 중 1차면 3)
+      if (left <= 1) return qty;                   // 마지막 단계 = 전량
+      const v = qty / left;
+      return qty >= 1 ? Math.max(1, Math.round(v)) : Math.round(v * 100) / 100;
+    };
+    const qtyText = (n) => (n == null ? "" : ` (지금 수량 기준 약 ${n.toLocaleString("ko-KR")}주)`);
+    const nextText = (o, kind) => (o ? ` 다음 ${o.n}차 ${kind}선은 ${o.lv > 0 ? "+" : ""}${o.lv}% (${P(o.price)})입니다.` : "");
+    const base = { pl, stopStage, takeStage, nextStop, nextTake, firstStop, stop: firstStop.price };
+
+    // 1) 손절 단계 (가장 깊이 닿은 단계)
+    if (stopStage > 0) {
+      const lv = stops[stopStage - 1], last = stopStage === stops.length;
+      const n = share(stopStage, stops.length);
+      return { ...base, lv: "sell", label: `${stopStage}차 손절`, sell: n,
+        why: `평단 대비 ${f1(pl)}%로 ${stopStage}차 손절선(${lv}%)에 닿았습니다. ${last ? "남은 수량을 모두 정리하세요" : "원래 수량의 1/3을 정리하세요"}${qtyText(n)}.${nextText(nextStop, "손절")}` };
+    }
+    // 2) 익절 단계 (가장 높이 닿은 단계)
+    if (takeStage > 0) {
+      const lv = takes[takeStage - 1], last = takeStage === takes.length;
+      const n = share(takeStage, takes.length);
+      const trend = q.sma60 && q.price < q.sma60 && q.sma20 < q.sma60 ? " 추세도 꺾여 서두르는 것이 좋습니다." : q.rsi >= C.rsiHot ? ` RSI ${Math.round(q.rsi)}로 과열입니다.` : "";
+      return { ...base, lv: "warn", label: `${takeStage}차 익절`, sell: n,
+        why: `수익 +${f1(pl)}%로 ${takeStage}차 익절선(+${lv}%)에 닿았습니다. ${last ? "남은 수량을 모두 익절하세요" : "원래 수량의 1/3을 익절하세요"}${qtyText(n)}.${trend}${nextText(nextTake, "익절")}` };
+    }
+    // 3) 추세 판단 (손절·익절선 사이)
     if (q.sma60 && q.price < q.sma60 && q.sma20 < q.sma60 && pl > 0)
-      return { ...base, lv: "warn", label: "익절 검토", why: `수익 +${f1(pl)}% 중이지만 60일선(${P(q.sma60)}) 아래로 내려와 하락 추세로 바뀌었습니다. 남은 이익을 지키도록 절반 이상 익절을 검토하세요.` };
+      return { ...base, lv: "warn", label: "익절 검토", why: `수익 +${f1(pl)}% 중이지만 60일선(${P(q.sma60)}) 아래로 내려와 하락 추세로 바뀌었습니다. 1차 익절선 전이라도 일부 이익 확정을 검토하세요.${nextText(nextStop, "손절")}` };
     if (q.sma60 && q.price < q.sma60 && q.sma20 < q.sma60)
-      return { ...base, lv: "sell", label: "매도 검토", why: `주가가 60일선(${P(q.sma60)}) 아래이고 20일선도 60일선 밑 — 하락 추세입니다. 반등 때 비중 축소를 검토하세요.` };
-    if (pl >= C.takeProfitPct && q.price <= trail)
-      return { ...base, lv: "warn", label: "이익 지키기", why: `20일 최고가 대비 ${C.trailingPct}% 넘게 밀렸습니다(기준 ${P(trail)}). 수익이 줄기 전에 일부·전량 익절을 검토하세요.` };
-    if (pl >= C.takeProfitPct && q.rsi >= C.rsiHot)
-      return { ...base, lv: "warn", label: "일부 익절", why: `수익 +${f1(pl)}%에 RSI ${Math.round(q.rsi)}로 과열입니다. 1/3 정도 익절하고 나머지는 ${P(trail)} 이탈 시 정리하세요.` };
-    if (pl >= C.takeProfitPct)
-      return { ...base, lv: "hold", label: "익절 관리", why: `수익 +${f1(pl)}% 구간입니다. 손절선을 ${P(trail)}(20일 최고가 -${C.trailingPct}%)로 올려 이익을 지키며 보유하세요.` };
+      return { ...base, lv: "sell", label: "매도 검토", why: `주가가 60일선(${P(q.sma60)}) 아래이고 20일선도 60일선 밑 — 하락 추세입니다. 반등 때 비중 축소를 검토하세요.${nextText(nextStop, "손절")}` };
     if (q.sma20 && q.price < q.sma20)
-      return { ...base, lv: "warn", label: "주의", why: `20일선(${P(q.sma20)}) 아래로 내려왔습니다. 60일선(${P(q.sma60)})이나 손절선(${P(stop)})을 깨면 매도하세요.` };
-    return { ...base, lv: "hold", label: "보유", why: `20일선(${P(q.sma20)}) 위 상승 추세가 유지되고 있습니다. 손절선은 ${P(stop)}입니다.` };
+      return { ...base, lv: "warn", label: "주의", why: `20일선(${P(q.sma20)}) 아래로 내려왔습니다. 60일선(${P(q.sma60)})을 깨면 비중 축소를 검토하세요.${nextText(nextStop, "손절")}` };
+    if (q.rsi >= C.rsiHot)
+      return { ...base, lv: "hold", label: "보유 · 과열", why: `상승 추세지만 RSI ${Math.round(q.rsi)}로 과열입니다. 추가 매수는 쉬세요.${nextText(nextTake, "익절")}${nextText(nextStop, "손절")}` };
+    return { ...base, lv: "hold", label: "보유", why: `20일선(${P(q.sma20)}) 위 상승 추세가 유지되고 있습니다.${nextText(nextTake, "익절")}${nextText(nextStop, "손절")}` };
   }
 
   // 손절선까지의 거리(%) — 음수 = 그만큼 더 떨어지면 닿음

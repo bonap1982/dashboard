@@ -13,7 +13,7 @@
   const { h, $, $$, fmtNum, uid, keyOf, today, fmtDateTime } = App;
   const L = InvestLogic;
   // 매도 시그널 기준: 대시보드 포트폴리오와 같은 숫자 (config.js 의 portfolio)
-  const SIG = Object.assign({ stopLossPct: -8, takeProfitPct: 20, trailingPct: 8, rsiHot: 70 }, (typeof CONFIG !== "undefined" && CONFIG.portfolio) || {});
+  const SIG = Object.assign({ stopLevels: [-10, -20, -25], takeLevels: [30, 50, 100], rsiHot: 70 }, (typeof CONFIG !== "undefined" && CONFIG.portfolio) || {});
 
   // ── 기본 규칙 (개인 정보 없는 틀만. 보유 종목·원금·손절선은 비어 있음) ──
   const DEFAULT_RULES = {
@@ -208,10 +208,10 @@
       const q = prices[x.symbol] || {};
       const ind = q.manual ? null : L.dashIndicators(q.series || (q.closes || []).map((c) => c.close), x.price);
       if (!ind) return { pos: x, sig: null, status: { level: "unknown", label: "판정 불가" }, lines: { violate: null }, dist: null, lossAt: null };
-      const sig = L.dashSignal(x.avg_price, ind, SIG, (v) => px(v, x.currency));
+      const sig = L.dashSignal(x.avg_price, ind, SIG, (v) => px(v, x.currency), x.qty);
       const level = { sell: "violate", warn: "warn", hold: "ok" }[sig.lv];
-      // 수익 +20% 이상이면 손절선이 '20일 최고가 −8%'(이익 지키기 선)로 올라감 — 대시보드 안내와 같음
-      const line = sig.pl >= SIG.takeProfitPct ? Math.max(sig.stop, sig.trail) : sig.stop;
+      // 거리 계산은 아직 닿지 않은 다음 손절선 기준
+      const line = sig.nextStop ? sig.nextStop.price : null;
       return { pos: x, sig, ind, status: { level, label: sig.label }, lines: { violate: line },
         dist: L.distancePct(line, x.price), lossAt: L.lossAtStop(line, x, fx) };
     });
@@ -573,13 +573,12 @@
       h("h3", { text: "손절 판정 규칙 (대시보드 포트폴리오와 같음)" }),
       h("p", { class: "small muted", text: "위에서부터 먼저 걸리는 하나로 판정합니다. 숫자는 config.js 의 portfolio 설정을 대시보드와 함께 씁니다." }),
       h("ol", { class: "iv-rule-list" },
-        h("li", null, h("b", { text: "손절 (위반)" }), ` — 평단 대비 ${SIG.stopLossPct}% 이하`),
+        h("li", null, h("b", { text: "1·2·3차 손절 (위반)" }), ` — 평단 대비 ${SIG.stopLevels.join("% / ")}% 에 닿으면 단계마다 원래 수량의 1/3, 3차는 남은 전량 정리`),
+        h("li", null, h("b", { text: "1·2·3차 익절 (경고)" }), ` — 평단 대비 +${SIG.takeLevels.join("% / +")}% 에 닿으면 단계마다 원래 수량의 1/3, 3차는 남은 전량 익절`),
         h("li", null, h("b", { text: "익절 검토 (경고)" }), " — 수익 중인데 60일선 아래 + 20일선도 60일선 밑"),
         h("li", null, h("b", { text: "매도 검토 (위반)" }), " — 60일선 아래 + 20일선도 60일선 밑 (하락 추세)"),
-        h("li", null, h("b", { text: "이익 지키기 (경고)" }), ` — 수익 +${SIG.takeProfitPct}% 이상에서 20일 최고가 대비 -${SIG.trailingPct}% 이탈`),
-        h("li", null, h("b", { text: "일부 익절 (경고)" }), ` — 수익 +${SIG.takeProfitPct}% 이상 + RSI ${SIG.rsiHot} 이상 과열`),
-        h("li", null, h("b", { text: "익절 관리 (정상)" }), ` — 수익 +${SIG.takeProfitPct}% 이상, 손절선을 20일 최고가 -${SIG.trailingPct}%로 올려 보유`),
         h("li", null, h("b", { text: "주의 (경고)" }), " — 20일선 아래"),
+        h("li", null, h("b", { text: "보유 · 과열 (정상)" }), ` — RSI ${SIG.rsiHot} 이상, 추가 매수 쉬기`),
         h("li", null, h("b", { text: "보유 (정상)" }), " — 그 밖의 경우 (20일선 위 상승 추세)"))));
     E.stops.forEach((s) => {
       const x = s.pos;
@@ -589,14 +588,15 @@
       const body = h("div", { class: "iv-stop-grid" },
         kv("현재가", px(x.price, x.currency) + (x.open ? " (장중)" : "")),
         kv("수익률", pct(x.plPct, 2)),
-        kv("손절선", s.lines.violate == null ? "—" : px(s.lines.violate, x.currency) + (s.sig && s.sig.pl >= SIG.takeProfitPct ? " (이익 지키기)" : "")),
+        kv("다음 손절선", s.sig && s.sig.nextStop ? `${s.sig.nextStop.n}차 ${s.sig.nextStop.lv}% · ${px(s.sig.nextStop.price, x.currency)}` : "모두 도달"),
+        kv("다음 익절선", s.sig && s.sig.nextTake ? `${s.sig.nextTake.n}차 +${s.sig.nextTake.lv}% · ${px(s.sig.nextTake.price, x.currency)}` : "모두 도달"),
         kv("손절선까지", s.dist == null ? "—" : broken ? `이미 이탈 (손절선이 ${fmtNum(s.dist, 1)}% 위)` : `${pct(s.dist, 2)} 더 내리면 닿음`),
         broken
           ? kv("지금 정리 시 손익(평단 대비)", nowPL == null ? "—" : (nowPL >= 0 ? "+" : "") + won(nowPL))
           : kv("손절선에서 정리 시 손익", s.lossAt == null ? "—" : (s.lossAt >= 0 ? "+" : "") + won(s.lossAt)),
         kv("20일선 / 60일선", `${px(i.sma20, x.currency)} / ${px(i.sma60, x.currency)}`),
         kv("RSI(14)", i.rsi == null ? "—" : fmtNum(i.rsi, 0)),
-        kv("20일 최고가", px(i.high20, x.currency)));
+        kv("이번 단계 매도 수량", s.sig && s.sig.sell != null ? `약 ${fmtNum(s.sig.sell, s.sig.sell % 1 ? 2 : 0)}주` : "—"));
       p.append(h("div", { class: "iv-box iv-stop lv-" + s.status.level },
         h("div", { class: "iv-stop-head" }, nameBtn(x), h("small", { class: "muted", text: x.symbol }), chip(s.status.level, s.status.label)),
         body,

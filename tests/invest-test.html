@@ -165,18 +165,24 @@ t("준수율: 3건 중 2건 예 → 66.7%", () => {
   eq(c.n, 3); eq(c.yes, 2); eq(c.pct, 200 / 3);
 });
 
-// ── 대시보드·투자 페이지 공통 매도 시그널 ──
-const SC = { stopLossPct: -8, takeProfitPct: 20, trailingPct: 8, rsiHot: 70 };
+// ── 대시보드·투자 페이지 공통 매도 시그널 (단계별 손절·익절) ──
+const SC = { stopLevels: [-10, -20, -25], takeLevels: [30, 50, 100], rsiHot: 70 };
 const P = (v) => String(Math.round(v));
 const Q = (o) => ({ price: 100, sma20: 95, sma60: 90, rsi: 55, high20: 100, ...o });
-t("시그널: 평단 -8% 이하면 손절", () => { const g = L.dashSignal(100, Q({ price: 92 }), SC, P); eq(g.lv, "sell"); eq(g.label, "손절"); eq(g.stop, 92); });
-t("시그널: 수익 중 하락 추세면 익절 검토", () => eq(L.dashSignal(80, Q({ price: 88, sma20: 92, sma60: 95 }), SC, P).label, "익절 검토"));
-t("시그널: 손실 중 하락 추세면 매도 검토", () => eq(L.dashSignal(100, Q({ price: 95, sma20: 97, sma60: 99 }), SC, P).label, "매도 검토"));
-t("시그널: +20% 이상에서 20일 고점 -8% 이탈이면 이익 지키기", () => { const g = L.dashSignal(100, Q({ price: 130, high20: 150, sma20: 125, sma60: 110 }), SC, P); eq(g.label, "이익 지키기"); eq(g.trail, 138); });
-t("시그널: +20% 이상 + RSI 과열이면 일부 익절", () => eq(L.dashSignal(100, Q({ price: 130, high20: 132, sma20: 120, sma60: 110, rsi: 75 }), SC, P).label, "일부 익절"));
-t("시그널: +20% 이상이면 익절 관리", () => eq(L.dashSignal(100, Q({ price: 130, high20: 132, sma20: 120, sma60: 110 }), SC, P).label, "익절 관리"));
-t("시그널: 20일선 아래면 주의", () => eq(L.dashSignal(100, Q({ price: 97, sma20: 98, sma60: 90 }), SC, P).label, "주의"));
-t("시그널: 그 밖에는 보유", () => eq(L.dashSignal(100, Q({ price: 105 }), SC, P).lv, "hold"));
+t("손절: -10%면 1차 손절, 9주 중 3주", () => { const g = L.dashSignal(100, Q({ price: 90 }), SC, P, 9); eq(g.label, "1차 손절"); eq(g.lv, "sell"); eq(g.sell, 3); eq(g.nextStop.lv, -20); });
+t("손절: -9.99%는 아직 아님", () => eq(L.dashSignal(100, Q({ price: 90.01 }), SC, P, 9).stopStage, 0));
+t("손절: -20%면 2차 손절, 지금 6주 중 절반 3주", () => { const g = L.dashSignal(100, Q({ price: 80 }), SC, P, 6); eq(g.label, "2차 손절"); eq(g.sell, 3); });
+t("손절: -25% 이하면 3차 손절, 남은 전량", () => { const g = L.dashSignal(100, Q({ price: 70 }), SC, P, 3); eq(g.label, "3차 손절"); eq(g.sell, 3); eq(g.nextStop, null); });
+t("익절: +30%면 1차 익절, 다음은 +50%", () => { const g = L.dashSignal(100, Q({ price: 130 }), SC, P, 9); eq(g.label, "1차 익절"); eq(g.lv, "warn"); eq(g.sell, 3); eq(g.nextTake.lv, 50); });
+t("익절: +50%면 2차, +100%면 3차 전량", () => { eq(L.dashSignal(100, Q({ price: 150 }), SC, P, 6).label, "2차 익절"); const g = L.dashSignal(100, Q({ price: 200 }), SC, P, 3); eq(g.label, "3차 익절"); eq(g.sell, 3); });
+t("추세: 수익 중 하락 추세면 익절 검토", () => eq(L.dashSignal(80, Q({ price: 88, sma20: 92, sma60: 95 }), SC, P, 5).label, "익절 검토"));
+t("추세: 손실 중 하락 추세면 매도 검토", () => eq(L.dashSignal(100, Q({ price: 95, sma20: 97, sma60: 99 }), SC, P, 5).label, "매도 검토"));
+t("추세: 20일선 아래면 주의, 과열이면 보유·과열, 그 밖에는 보유", () => {
+  eq(L.dashSignal(100, Q({ price: 97, sma20: 98, sma60: 90 }), SC, P, 5).label, "주의");
+  eq(L.dashSignal(100, Q({ price: 110, rsi: 75 }), SC, P, 5).label, "보유 · 과열");
+  eq(L.dashSignal(100, Q({ price: 105 }), SC, P, 5).label, "보유");
+});
+t("소수 수량(0.5주)도 비율대로", () => eq(L.dashSignal(100, Q({ price: 90 }), SC, P, 0.6).sell, 0.2));
 t("지표: 마지막 종가를 현재가로 맞추고 20개 미만이면 없음", () => {
   eq(L.dashIndicators([1, 2, 3], 4), null);
   const k = L.dashIndicators(Array.from({ length: 30 }, (_, i) => 100 + i), 200);
