@@ -345,6 +345,12 @@
 .iv-tab-n.lv-warn { background: var(--warn-bg); color: var(--warn); }
 .iv-zone-tag { display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 0.72rem; font-weight: 800; background: var(--navy-soft); color: var(--navy); }
 .iv-zone-tag.pension { background: var(--soft); color: var(--muted); border: 1px solid var(--line); }
+/* 부동산 표: 휴대폰에서는 옆으로 밀어서 봄 (단지명이 한 글자씩 줄바꿈되지 않게) */
+.re-table { min-width: 720px; }
+.re-table td:first-child { min-width: 8em; }
+.re-table td, .re-table th { white-space: nowrap; }
+.iv-zone-tag.realestate { background: #e8f5ee; color: #1f7a4d; }
+:root[data-theme="dark"] .iv-zone-tag.realestate { background: rgba(46, 160, 100, 0.18); color: #7fd3a6; }
 .iv-bar-target { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1px; border-radius: 2px; background: var(--ink); }
 .iv-table tr.iv-dim td { color: var(--muted); }
 .iv-month-form { display: grid; grid-template-columns: 150px 1fr 140px auto; gap: 8px; margin-bottom: 10px; }

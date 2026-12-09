@@ -8,8 +8,8 @@
   <title>투자 현황</title>
   <!-- Pretendard 폰트 (CDN). 불러오지 못하면 시스템 폰트로 자동 대체 -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="style.css?v=261209zb" />
-  <link rel="stylesheet" href="invest.css?v=261209zb" />
+  <link rel="stylesheet" href="style.css?v=261209zc" />
+  <link rel="stylesheet" href="invest.css?v=261209zc" />
   <!-- 화면 깜빡임 방지: 대시보드와 같은 테마(라이트/다크/시스템)를 가장 먼저 적용 -->
   <script>
     (function () {
@@ -44,6 +44,7 @@
       <button class="iv-tab" data-zone="total" type="button" role="tab">통합 요약 <span class="iv-tab-n"></span></button>
       <button class="iv-tab" data-zone="stock" type="button" role="tab">주식 <span class="iv-tab-n"></span></button>
       <button class="iv-tab" data-zone="pension" type="button" role="tab">퇴직연금 <span class="iv-tab-n"></span></button>
+      <button class="iv-tab" data-zone="realestate" type="button" role="tab">부동산 <span class="iv-tab-n"></span></button>
     </nav>
 
     <!-- [통합 요약] -->
@@ -63,6 +64,7 @@
 
     <!-- [퇴직연금] -->
     <section id="zone-pension" class="iv-zone hidden"><div id="pensionBody" class="iv-panel"></div></section>
+    <section id="zone-realestate" class="iv-zone hidden"><div id="reBody" class="iv-panel"></div></section>
 
   </main>
 
@@ -84,12 +86,13 @@
   <div id="toast" class="toast" role="status"></div>
 
   <!-- 스크립트: 설정 → 저장소 → 공통 기능 → 동기화 → 판정 로직 → 화면 -->
-  <script src="config.js?v=261209zb"></script>
-  <script src="storage.js?v=261209zb"></script>
-  <script src="script.js?v=261209zb"></script>
-  <script src="sync.js?v=261209zb"></script>
-  <script src="invest-logic.js?v=261209zb"></script>
-  <script src="pension.js?v=261209zb"></script>
-  <script src="invest.js?v=261209zb"></script>
+  <script src="config.js?v=261209zc"></script>
+  <script src="storage.js?v=261209zc"></script>
+  <script src="script.js?v=261209zc"></script>
+  <script src="sync.js?v=261209zc"></script>
+  <script src="invest-logic.js?v=261209zc"></script>
+  <script src="pension.js?v=261209zc"></script>
+  <script src="realestate.js?v=261209zc"></script>
+  <script src="invest.js?v=261209zc"></script>
 </body>
 </html>

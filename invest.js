@@ -246,6 +246,7 @@
     if (!E.r.holdings.length) renderEmpty();
     else { renderTop(); renderHoldings(); renderPicks(); }
     Pension.render($("#pensionBody"));
+    RealEstate.render($("#reBody"));
     renderTotal();
   }
 
@@ -378,47 +379,51 @@
     Store.set("invest.zone", z);
     $$(".iv-tab").forEach((b) => b.classList.toggle("active", b.dataset.zone === z));
     $$(".iv-zone").forEach((p) => p.classList.toggle("hidden", p.id !== "zone-" + z));
-    $("#ivRulesBtn").textContent = z === "pension" ? "⚙ 퇴직연금 설정" : "⚙ 주식 설정";
+    $("#ivRulesBtn").textContent = z === "pension" ? "⚙ 퇴직연금 설정" : z === "realestate" ? "⚙ 부동산 설정" : "⚙ 주식 설정";
   }
   function renderTotal() {
-    const P = Pension.evaluate();
-    const hasS = E.r.holdings.length > 0, hasP = P.prods.length > 0;
+    const P = Pension.evaluate(), R = RealEstate.evaluate();
+    const hasS = E.r.holdings.length > 0, hasP = P.prods.length > 0, hasR = R.items.length > 0;
     const sTodos = hasS ? buildTodos() : [];
     const sV = sTodos.filter((t) => t.lv === "violate").length, sW = sTodos.length - sV;
     const sVal = hasS ? E.pos.total : 0, sPrin = hasS ? E.principal.total || 0 : 0, sPl = sVal - sPrin;
     const pVal = P.cls.total, pPl = pVal - P.cls.principal;
-    const total = sVal + pVal;
+    const rVal = R.total.equity, rPl = R.total.pl; // 부동산은 순자산(시세 − 대출 − 보증금)
+    const total = sVal + pVal + rVal;
     const lvOf = (v, w) => (v ? "violate" : w ? "warn" : "ok");
     // 탭 버튼에 위반·경고 수
     const badge = (z, v, w) => { const b = document.querySelector(`.iv-tab[data-zone="${z}"] .iv-tab-n`); if (b) { b.textContent = v + w ? String(v + w) : ""; b.className = "iv-tab-n lv-" + lvOf(v, w); } };
-    badge("stock", sV, sW); badge("pension", P.nV, P.nW); badge("total", sV + P.nV, sW + P.nW);
+    badge("stock", sV, sW); badge("pension", P.nV, P.nW); badge("realestate", R.nV, R.nW); badge("total", sV + P.nV + R.nV, sW + P.nW + R.nW);
 
     const el = $("#totalBody");
     el.replaceChildren();
-    if (!hasS && !hasP) { el.append(h("p", { class: "muted iv-box", text: "주식 탭과 퇴직연금 탭에서 보유 내역을 입력하면 합산해서 보여 줍니다." })); return; }
+    if (!hasS && !hasP && !hasR) { el.append(h("p", { class: "muted iv-box", text: "주식·퇴직연금·부동산 탭에서 보유 내역을 입력하면 합산해서 보여 줍니다." })); return; }
     const zcard = (label, val, pl, prin, v, w) => h("div", { class: "iv-card lv-" + lvOf(v, w) },
       h("small", { class: "muted", text: label }), h("b", { text: won(val) }),
       h("small", null, h("span", { class: updown(pl), text: `${pl >= 0 ? "+" : ""}${won(pl)} (${pct(prin ? (pl / prin) * 100 : null, 2)})` }), ` · 위반 ${v} · 경고 ${w}`));
     el.append(h("div", { class: "iv-cards" },
-      card("총 투자자산", won(total), `주식 ${total ? fmtNum((sVal / total) * 100, 0) : 0}% · 퇴직연금 ${total ? fmtNum((pVal / total) * 100, 0) : 0}%`),
+      card("총 자산", won(total), `주식 ${total ? fmtNum((sVal / total) * 100, 0) : 0}% · 퇴직연금 ${total ? fmtNum((pVal / total) * 100, 0) : 0}%${hasR ? ` · 부동산 ${fmtNum((rVal / total) * 100, 0)}%` : ""}`),
       zcard("주식", sVal, sPl, sPrin, sV, sW),
       zcard(`퇴직연금${P.liveCount ? " (실시간 추정)" : P.p.as_of ? ` (${P.p.as_of} 기준)` : ""}`, pVal, pPl, P.cls.principal, P.nV, P.nW),
+      hasR ? h("div", { class: "iv-card lv-" + lvOf(R.nV, R.nW) }, h("small", { class: "muted", text: "부동산 (순자산)" }), h("b", { text: won(rVal) }),
+        h("small", null, h("span", { class: updown(rPl), text: `${rPl >= 0 ? "+" : ""}${won(rPl)}` }), ` · 경고 ${R.nW}`)) : null,
       P.kpi ? card(`퇴직연금 목표${P.kpi.age ? ` (${P.kpi.age}세)` : ""}`, `${fmtNum(P.kpi.pct, 1)}%`, `${won(pVal)} / ${won(P.kpi.goal)}`)
         : card("총 손익", `${sPl + pPl >= 0 ? "+" : ""}${won(sPl + pPl)}`, "주식 + 퇴직연금", null, updown(sPl + pPl))));
     // 두 구역의 할 일을 합친 목록 (구역 표시, 누르면 그 탭으로)
     const all = [
       ...sTodos.map((t) => ({ ...t, zone: "stock", tags: t.tags })),
       ...P.alerts.map((t) => ({ ...t, zone: "pension", tags: [[t.lv, t.tag]] })),
+      ...R.alerts.map((t) => ({ ...t, zone: "realestate", tags: [[t.lv, t.tag]] })),
     ].sort((a, b) => (RANK[b.lv] || 0) - (RANK[a.lv] || 0));
     const todo = Pension.todoBox("total", "오늘 할 일 · 전체", all.filter((t) => t.lv === "violate").length, all.filter((t) => t.lv !== "violate").length);
     if (!all.length) todo.append(h("p", { class: "muted", text: "✓ 주식·퇴직연금 모두 규칙대로 유지 중입니다." }));
     else todo.append(h("ul", null, all.map((t) => h("li", null,
       h("button", { class: "iv-todo-row", type: "button", onclick: () => { showZone(t.zone); if (t.zone === "stock" && t.go) t.go(); else window.scrollTo({ top: 0, behavior: "smooth" }); } },
-        h("span", { class: "iv-todo-tags" }, h("span", { class: "iv-zone-tag " + t.zone, text: t.zone === "stock" ? "주식" : "연금" }), t.tags.map(([lv, tag]) => chip(lv, tag))),
+        h("span", { class: "iv-todo-tags" }, h("span", { class: "iv-zone-tag " + t.zone, text: t.zone === "stock" ? "주식" : t.zone === "realestate" ? "부동산" : "연금" }), t.tags.map(([lv, tag]) => chip(lv, tag))),
         h("b", { text: t.title }), h("span", { class: "iv-todo-act", text: t.action }), h("span", { class: "iv-chev", "aria-hidden": "true", text: "›" }))))));
     el.append(h("div", { class: "iv-grid2" }, todo,
-      h("div", { class: "iv-box" }, h("h3", { text: "구역별 비중" }), Pension.donut([{ name: "주식", value: sVal }, { name: "퇴직연금", value: pVal }]),
-        h("p", { class: "muted small", text: "주식은 손절·익절·비중 규칙, 퇴직연금은 리밸런싱·위험자산 한도로 따로 판정합니다." }))));
+      h("div", { class: "iv-box" }, h("h3", { text: "구역별 비중" }), Pension.donut([{ name: "주식", value: sVal }, { name: "퇴직연금", value: pVal }, ...(hasR ? [{ name: "부동산(순자산)", value: Math.max(rVal, 0) }] : [])]),
+        h("p", { class: "muted small", text: "주식은 손절·익절·비중 규칙, 퇴직연금은 리밸런싱·위험자산 한도, 부동산은 시세 갱신·대출·보증금으로 따로 판정합니다." }))));
   }
 
   // ── ③ 오늘의 추천 종목 ──
@@ -848,12 +853,13 @@
 
   window.addEventListener("DOMContentLoaded", () => {
     $("#ivRefresh").addEventListener("click", () => refresh(true));
-    $("#ivRulesBtn").addEventListener("click", () => (zoneOf() === "pension" ? Pension.openSettings() : openRules()));
+    $("#ivRulesBtn").addEventListener("click", () => (zoneOf() === "pension" ? Pension.openSettings() : zoneOf() === "realestate" ? RealEstate.openSettings() : openRules()));
     $$(".iv-tab").forEach((b) => b.addEventListener("click", () => showZone(b.dataset.zone)));
     showZone(zoneOf());
     App.on("pension-updated", () => renderAll()); // 퇴직연금 설정·기록이 바뀌면 다시 그림
+    App.on("realestate-updated", () => renderAll()); // 부동산 설정·기록이 바뀌면 다시 그림
     // 같은 PC의 다른 탭(대시보드 포트폴리오)에서 보유 종목을 고치면 바로 반영
-    window.addEventListener("storage", (e) => { if (e.key && (e.key.endsWith("invest.rules") || e.key.endsWith("invest.pension"))) refresh(); });
+    window.addEventListener("storage", (e) => { if (e.key && (e.key.endsWith("invest.rules") || e.key.endsWith("invest.pension") || e.key.endsWith("invest.realestate"))) refresh(); });
     App.on("resume", () => refresh());
     App.on("sync-updated", () => renderAll()); // 다른 기기에서 바뀐 규칙·기록 반영
     renderAll();

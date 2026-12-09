@@ -584,5 +584,5 @@ window.Pension = (() => {
     setTimeout(() => location.reload(), 600); // 주식 종목이 바뀌었을 수 있으니 시세부터 새로 받기
   });
 
-  return { evaluate, render, openSettings, donut, read, loadPx, todoBox };
+  return { evaluate, render, openSettings, donut, read, loadPx, todoBox, monthChart };
 })();
