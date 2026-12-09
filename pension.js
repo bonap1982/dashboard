@@ -121,6 +121,11 @@ window.Pension = (() => {
     const c = pxCache(), px = (c && c.data) || {};
     const prods = (p.products || []).filter((x) => x && x.name).map((x) => {
       const q = x.symbol && px[x.symbol] && px[x.symbol].day === (x.as_of || p.as_of) ? px[x.symbol] : null;
+      // 보유수량이 있으면 앱과 같이 '수량 × 현재가'로 계산
+      if (q && x.qty > 0 && q.last > 0) {
+        const v = x.qty * q.last;
+        return { ...x, day: x.as_of || p.as_of, base_value: x.value, value: v, live: { chg: x.value > 0 ? (v / x.value - 1) * 100 : 0, time: q.time, qty: true } };
+      }
       if (q && q.base > 0 && q.last > 0) return { ...x, day: x.as_of || p.as_of, base_value: x.value, value: (x.value * q.last) / q.base, live: { chg: (q.last / q.base - 1) * 100, time: q.time } };
       return { ...x, day: x.as_of || p.as_of, base_value: x.value, live: null };
     });
@@ -416,6 +421,7 @@ window.Pension = (() => {
           field("증권사", x.broker, (v) => (x.broker = v)),
           field("상품명", x.name, (v) => (x.name = v), { wide: true }),
           select("자산군", x.asset_class || "기타", D.asset_classes, (v) => (x.asset_class = v)),
+          field("보유수량 (있으면 수량 × 현재가로 계산)", x.qty, (v) => (x.qty = v), { num: true }),
           field("이 상품 기준일 (비우면 ① 기준일)", x.as_of, (v) => (x.as_of = v), { type: "date" }),
           field("종목코드 (ETF 실시간, 선택)", x.symbol, (v) => (x.symbol = v), { ph: "6자리 종목코드" }),
           field("평가금액 (원)", x.value, (v) => (x.value = v), { num: true }),
@@ -466,7 +472,7 @@ window.Pension = (() => {
     }
     function commit() {
       const products = D.products.map((x) => ({ account: x.account || "DC", broker: String(x.broker || "").trim(), name: String(x.name || "").trim(), asset_class: x.asset_class || "기타",
-        value: num(x.value) || 0, principal: num(x.principal), return_pct: num(x.return_pct), ...symOf(x.symbol), ...(x.as_of ? { as_of: x.as_of } : {}) }));
+        value: num(x.value) || 0, principal: num(x.principal), return_pct: num(x.return_pct), ...symOf(x.symbol), ...(x.as_of ? { as_of: x.as_of } : {}), ...(num(x.qty) > 0 ? { qty: num(x.qty) } : {}) }));
       const bad = products.findIndex((x) => !x.name || x.value < 0);
       if (bad >= 0) { showMsg(`상품 ${bad + 1}: 상품명과 평가금액을 확인하세요.`, true); return; }
       const removed = products.filter((x) => !(x.value > 0)).length;
@@ -539,6 +545,7 @@ window.Pension = (() => {
       if (upd && upd.length) {
         const cur = read(), by = Object.fromEntries(upd.map((x) => [x.name, x]));
         save({ ...cur, products: cur.products.map((x) => (by[x.name] ? { ...x, value: by[x.name].value, principal: by[x.name].principal ?? x.principal,
+          ...(by[x.name].qty > 0 ? { qty: by[x.name].qty } : {}),
           ...(by[x.name].as_of ? { as_of: by[x.name].as_of } : {}) } : x)) });
       }
       if (mons) mons.forEach((x) => setSt("pm:" + x.month, { value: x.value, return_pct: x.return_pct ?? null }));
