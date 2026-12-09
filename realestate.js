@@ -289,6 +289,15 @@ window.RealEstate = (() => {
     return box;
   }
   // 세후 순이익 계산 단계 (계산 보기 창)
+  function timing(x) {
+    const today0 = keyOf(today()), plusY = (d, n) => `${+d.slice(0, 4) + n}${d.slice(4)}`;
+    const sc = [{ k: "지금 팔면", d: today0 }];
+    if (x.buy_date) [1, 2, 3].forEach((n) => { const d = plusY(x.buy_date, n); if (d > today0) sc.push({ k: `보유 ${n}년`, d, why: n === 1 ? "세율 70% → 60%" : n === 2 ? "단기 세율 끝 → 누진세율" : "장기보유특별공제 시작(6%)" }); });
+    if (x.buy_date && (x.tax_mode || "일반") !== "1주택") { const d = plusY(x.buy_date, 2) > today0 ? plusY(x.buy_date, 2) : today0; sc.push({ k: "1세대 1주택이면", d, mode: "1주택", why: "보유 2년 이상 비과세 (12억 이하)" }); }
+    const rows = sc.map((c) => ({ ...c, S: saleCalc({ ...x, sell_date: c.d, ...(c.mode ? { tax_mode: c.mode } : {}) }, c.d) }));
+    const best = rows.reduce((a, r) => (r.S.net > a.S.net ? r : a), rows[0]), base = rows[0].S.net;
+    return { rows, best, base };
+  }
   function showCalc(x) {
     const S = x.sale, row = (k, v, note, strong) => h("tr", null, h("td", null, strong ? h("b", { text: k }) : k), h("td", { class: "num" }, strong ? h("b", { text: v }) : v), h("td", { class: "muted small", text: note || "" }));
     const minus = (v) => (v ? "−" + won(v) : "0원"), auto = (b) => (b ? "자동 계산" : "직접 입력");
@@ -311,6 +320,18 @@ window.RealEstate = (() => {
         row("지방소득세", minus(S.local), "양도소득세의 10%"),
         row("재산세 (보유 중 낸 세금)", minus(S.holdTax), S.holdTxt),
         row("④ 세후 순이익", `${S.net >= 0 ? "+" : ""}${won(S.net)}`, "① − 비용·세금 전부", true)))),
+      (() => { const T = timing(x); // ⑤ 언제 팔면 얼마 남나
+        return h("div", { class: "re-timing" }, h("h4", { text: "언제 팔면 얼마 남나 (시세는 지금과 같다고 가정)" }),
+          h("div", { class: "iv-scroll" }, h("table", { class: "iv-table" },
+            h("thead", null, h("tr", null, ["시점", "매도일", "세금 (양도세+지방세)", "재산세", "세후 순이익", "지금 대비"].map((t, i) => h("th", { class: i > 1 ? "num" : "", text: t })))),
+            h("tbody", null, T.rows.map((r) => h("tr", { class: r === T.best ? "re-best" : "" },
+              h("td", null, h("b", { text: r.k }), r.why ? [h("br"), h("small", { class: "muted", text: r.why })] : null),
+              h("td", { text: r.d.replace(/-/g, ".") }),
+              h("td", { class: "num", text: won(r.S.cgt + r.S.local) }),
+              h("td", { class: "num", text: won(r.S.holdTax) }),
+              h("td", { class: "num" }, h("b", { class: updown(r.S.net), text: `${r.S.net >= 0 ? "+" : ""}${eok(r.S.net)}` }), r === T.best ? h("small", { class: "re-best-tag", text: " 가장 많음" }) : null),
+              h("td", { class: "num" }, r === T.rows[0] ? h("span", { class: "muted", text: "—" }) : h("span", { class: updown(r.S.net - T.base), text: `${r.S.net - T.base >= 0 ? "+" : ""}${eok(r.S.net - T.base)}` }))))))),
+          h("p", { class: "small muted", text: "1세대 1주택 비과세는 세대 전체가 이 집 1채만 가진 경우입니다. 취득 당시 조정대상지역이면 2년 거주 요건도 필요하니 세무사와 확인하세요." })); })(),
       h("p", { class: "small muted", text: "참고용 추정입니다. 단기 보유 세율(1년 미만 70%·2년 미만 60%), 누진세율·누진공제, 장기보유특별공제(일반 연 2%, 최대 30%)를 현재 세법대로 넣었고, 감면·조정대상지역 특례·세법 변경은 반영하지 않았습니다. 세금 구분·명의 수·예상 매도일은 ⚙ 부동산 설정에서 바꿉니다." }));
     App.openModal(`🧾 ${label(x)} · 세후 순이익 계산`, box, { wide: true });
   }

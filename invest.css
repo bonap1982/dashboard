@@ -361,6 +361,11 @@
 .iv-table tr.iv-grp td { background: var(--soft, rgba(30, 58, 138, 0.06)); padding-top: 8px; padding-bottom: 8px; }
 /* 퇴직연금: 지난달 월말 기록 없음 안내 줄 */
 .iv-month-miss { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 12px; margin-bottom: 10px; border-radius: 10px; background: rgba(234, 179, 8, 0.12); font-size: 0.92em; }
+/* 부동산 계산 창: 매도 시점별 비교 */
+.re-timing { margin-top: 14px; }
+.re-timing h4 { margin: 0 0 6px; font-size: 0.98em; }
+.re-timing tr.re-best td { background: rgba(22, 163, 74, 0.08); }
+.re-best-tag { color: #15803d; font-weight: 600; white-space: nowrap; }
 .link-btn { background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; font: inherit; text-decoration: underline dotted; }
 .link-btn:hover { color: var(--accent, #1e3a8a); }
 .iv-zone-tag.realestate { background: #e8f5ee; color: #1f7a4d; }
