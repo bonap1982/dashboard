@@ -239,12 +239,20 @@
   // 4. 화면 그리기
   // ─────────────────────────────────────────────────────────────
   let E = null; // 마지막 판정 결과
+  // ── 화면 구성 (한 페이지) ──
+  //   ① 위: 핵심 숫자 4개 + 오늘 할 일(행동이 필요한 것만 한 줄씩)
+  //   ② 보유 종목 표: 한 줄에 현재가·수익률·비중·판정·다음 단계, 누르면 이유·지표·그래프
+  //   ③ 아래: 계좌 점검선 · 비중/신호표 · 시뮬레이터 · 규칙/기록 (접어 두고 필요할 때 펼침)
+  let openSym = null; // 펼쳐 둔 종목
   function renderAll() {
     E = evaluate();
     renderHeader();
-    renderAlerts();
-    if (!E.r.holdings.length) { renderEmpty(); return; }
-    renderSummary(); renderAccount(); renderStops(); renderWeights(); renderLog();
+    const has = E.r.holdings.length > 0;
+    $$(".iv-sec").forEach((d) => d.classList.toggle("hidden", !has));
+    if (!has) { renderEmpty(); return; }
+    renderTop(); renderHoldings(); renderAccount(); renderWeights(); renderSim(); renderLog(); renderHints();
+    // 비중 도넛은 "비중 · 신호표" 구역 맨 위에
+    $("#tab-weights").prepend(h("div", { class: "iv-box" }, h("h3", { text: "종목별 비중" }), donut(E.pos)));
   }
 
   function renderHeader() {
@@ -253,31 +261,145 @@
     $("#ivSub").classList.toggle("err", !!market.err);
   }
 
-  function renderAlerts() {
-    const box = $("#ivAlerts");
-    box.replaceChildren();
-    if (!E.r.holdings.length) return;
-    const nV = E.alerts.filter((a) => a.lv === "violate").length;
-    const nW = E.alerts.filter((a) => a.lv === "warn" || a.lv === "caution").length;
-    const lv = nV ? "violate" : nW ? "warn" : "ok";
-    box.className = "iv-alerts lv-" + lv;
-    box.append(h("div", { class: "iv-alert-head" },
-      h("b", { text: lv === "ok" ? "✓ 모든 규칙 정상" : lv === "violate" ? "규칙 위반이 있습니다" : "확인할 경고가 있습니다" }),
-      h("span", { text: `위반 ${nV} · 경고 ${nW}` })));
-    if (E.alerts.length) {
-      box.append(h("ul", null, E.alerts.map((a) => h("li", null, chip(a.lv === "caution" ? "caution" : a.lv),
-        h("button", { class: "iv-link", type: "button", text: a.text, onclick: () => showTab(a.tab) })))));
-    }
-  }
-
   // 보유 종목이 없을 때 (처음 실행)
   function renderEmpty() {
-    ["account", "stops", "weights", "log"].forEach((t) => $("#tab-" + t).replaceChildren(h("p", { class: "muted", text: "먼저 '⚙ 규칙 설정'에서 보유 종목과 규칙을 입력하세요." })));
-    $("#tab-summary").replaceChildren(h("div", { class: "iv-empty" },
+    $("#ivHold").replaceChildren();
+    $("#ivTop").replaceChildren(h("div", { class: "iv-box iv-empty" },
       h("h2", { text: "처음 오셨네요" }),
-      h("p", { text: "보유 종목, 평단, 투자원금, 손절선 같은 개인 정보는 공개 코드에 넣지 않고, 이 화면에서 한 번 입력하면 브라우저와 내 동기화 서버에만 저장됩니다." }),
-      h("p", { class: "muted", text: "규칙 설정에서 보유 종목(이름·코드·수량·평단)과 손절 방식을 칸에 입력하고 저장하면 바로 점검이 시작됩니다. 동기화가 켜진 기기라면 다른 기기에도 자동으로 들어갑니다." }),
+      h("p", { text: "보유 종목과 평단 같은 개인 정보는 공개 코드에 넣지 않고, 이 화면에서 한 번 입력하면 브라우저와 내 동기화 서버에만 저장됩니다." }),
+      h("p", { class: "muted", text: "규칙 설정에서 보유 종목(이름·코드·수량·평단)을 입력하고 저장하면 바로 점검이 시작됩니다. 대시보드 포트폴리오에 넣은 종목도 여기와 같은 목록입니다." }),
       h("button", { class: "btn primary", type: "button", text: "⚙ 규칙 설정 열기", onclick: openRules })));
+  }
+
+  // 접힌 구역 열기 (오늘 할 일에서 누르면 해당 구역으로 이동)
+  function openSec(id, scroll) {
+    const d = document.querySelector(`.iv-sec[data-sec="${id}"]`);
+    if (!d) return;
+    d.open = true;
+    if (scroll) d.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function openStock(sym) {
+    openSym = sym; renderHoldings();
+    const row = document.querySelector(`.iv-hrow[data-sym="${CSS.escape(sym)}"]`);
+    if (row) row.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  // ── ① 핵심 숫자 + 오늘 할 일 ──
+  const RANK = { violate: 3, warn: 2, caution: 1, ok: 0, unknown: 0 };
+  function buildTodos() {
+    const out = [];
+    const ACTION = { "익절 검토": "일부 이익 확정 검토", "매도 검토": "반등 때 비중 축소", "주의": "20일선 아래 · 지켜보기" };
+    if (!E.fx) out.push({ lv: "warn", title: "환율", tag: "없음", action: "아래 표에서 환율을 직접 입력", go: () => openStock(null) });
+    E.pos.missing.forEach((s) => out.push({ lv: "warn", title: s, tag: "시세 없음", action: "현재가를 직접 입력", go: () => openStock(s) }));
+    E.stops.filter((s) => RANK[s.status.level] > 0).forEach((s) => {
+      const g = s.sig, x = s.pos;
+      const act = g && g.sell != null ? `약 ${fmtNum(g.sell, g.sell % 1 ? 2 : 0)}주 ${/익절/.test(g.label) ? "익절" : "매도"}` : ACTION[s.status.label] || "";
+      out.push({ lv: s.status.level, title: x.name, tag: s.status.label, action: act, go: () => openStock(x.symbol) });
+    });
+    if (E.acct.stage) out.push({ lv: E.acct.level, title: "계좌", tag: `${E.acct.stage.title} (${E.acct.stage.loss_pct}%)`, action: E.acct.stage.action, go: () => openSec("account", true) });
+    E.weights.filter((w) => w.level !== "ok").forEach((w) => out.push({ lv: w.level, title: w.title.replace("테마 합산 · ", "") + (w.symbol ? "" : " 합산"), tag: `비중 ${fmtNum(w.weight, 0)}% / 상한 ${w.level === "violate" ? w.max : w.warn}%`, action: w.sell ? `약 ${won(w.sell)} 줄이기` : "추가 매수 자제", go: () => openSec("weights", true) }));
+    if (E.signal.level !== "ok") out.push({ lv: E.signal.level, title: "신호표", tag: E.signal.label, action: `약화 ${E.signal.nWeak} · 훼손 ${E.signal.nBroken}`, go: () => openSec("weights", true) });
+    const late = E.reviews.filter((x) => x.s.overdue);
+    if (late.length) out.push({ lv: "warn", title: "정기 점검", tag: `지연 ${late.length}건`, action: late.map((x) => x.c.title.split(" · ")[0]).join(", "), go: () => openSec("log", true) });
+    // 같은 대상은 한 줄로 합침 (가장 심각한 상태를 앞에)
+    const byTitle = new Map();
+    out.forEach((t) => {
+      const g = byTitle.get(t.title);
+      if (!g) { byTitle.set(t.title, { ...t, tags: [[t.lv, t.tag]], actions: [t.action].filter(Boolean) }); return; }
+      g.tags.push([t.lv, t.tag]); if (t.action) g.actions.push(t.action);
+      if (RANK[t.lv] > RANK[g.lv]) { g.lv = t.lv; g.go = t.go; }
+    });
+    return [...byTitle.values()].map((g) => ({ ...g, tags: g.tags.sort((a, b) => RANK[b[0]] - RANK[a[0]]), action: g.actions.join(" · ") }))
+      .sort((a, b) => RANK[b.lv] - RANK[a.lv]);
+  }
+  function renderTop() {
+    const { pos, acct, r, principal } = E;
+    const pl = pos.total - r.account.principal_krw;
+    const todos = buildTodos();
+    const nV = todos.filter((t) => t.lv === "violate").length, nW = todos.length - nV;
+    const top = $("#ivTop");
+    top.replaceChildren();
+    top.append(h("div", { class: "iv-cards" },
+      card("평가금액", won(pos.total), `${pos.list.length}종목${pos.missing.length ? ` · 시세 없는 ${pos.missing.length}종목 제외` : ""}`),
+      card("평가손익", `${pl >= 0 ? "+" : ""}${won(pl)}`, `${pct(acct.lossPct, 2)} · 투자원금 ${principal.total == null ? "환율 필요" : won(principal.total)}`, null, updown(pl)),
+      card("계좌 단계", acct.stage ? `${acct.stage.title} (${acct.stage.loss_pct}%)` : "정상", acct.next ? `다음 ${acct.next.title}(${acct.next.loss_pct}%)까지 ${pct(acct.next.extraDropPct)}` : "모든 점검선 도달", acct.stage ? acct.level : "ok"),
+      card("오늘 할 일", todos.length ? `${todos.length}건` : "없음", todos.length ? `위반 ${nV} · 경고 ${nW}` : "규칙대로 보유", nV ? "violate" : nW ? "warn" : "ok")));
+    const box = h("div", { class: "iv-box iv-todo" }, h("h3", { text: "오늘 할 일" }));
+    if (!todos.length) box.append(h("p", { class: "muted", text: "✓ 행동이 필요한 항목이 없습니다. 규칙대로 보유합니다." }));
+    else box.append(h("ul", null, todos.map((t) => h("li", null,
+      h("button", { class: "iv-todo-row", type: "button", onclick: t.go },
+        h("span", { class: "iv-todo-tags" }, t.tags.map(([lv, tag]) => chip(lv, tag))), h("b", { text: t.title }), h("span", { class: "iv-todo-act", text: t.action }), h("span", { class: "iv-chev", "aria-hidden": "true", text: "›" }))))));
+    top.append(box);
+  }
+
+  // ── ② 보유 종목 표 ──
+  function renderHoldings() {
+    const { pos, stops, fx, fxManual } = E;
+    const wrap = $("#ivHold");
+    wrap.replaceChildren();
+    const head = h("div", { class: "iv-hrow iv-hhead", "aria-hidden": "true" },
+      ["종목", "현재가", "수익률", "비중", "판정", "다음 단계", ""].map((t, i) => h("span", { class: "c" + i, text: t })));
+    const list = h("div", { class: "iv-hlist", role: "list" }, head);
+    pos.list.forEach((x) => {
+      const s = stops.find((y) => y.pos.symbol === x.symbol) || {};
+      const g = s.sig, q = E.prices[x.symbol];
+      const plAmt = x.value != null && x.cost != null ? x.value - x.cost : null;
+      const open = openSym === x.symbol;
+      const toPct = (price) => (price && x.price ? (price / x.price - 1) * 100 : null);
+      const next = g ? [
+        g.nextStop ? h("small", { class: "down", text: `▼ ${g.nextStop.n}차 손절까지 ${fmtNum(toPct(g.nextStop.price), 1)}%` }) : h("small", { class: "muted", text: "손절 단계 모두 도달" }),
+        g.nextTake ? h("small", { class: "up", text: `▲ ${g.nextTake.n}차 익절까지 +${fmtNum(toPct(g.nextTake.price), 1)}%` }) : h("small", { class: "muted", text: "익절 단계 모두 도달" }),
+      ] : [h("small", { class: "muted", text: "—" })];
+      const price = !q ? manualInput(x.symbol, x.currency)
+        : [h("b", { text: px(x.price, x.currency) }), q.chgPct != null ? h("small", { class: updown(q.chgPct), text: `${q.chgPct > 0 ? "▲" : q.chgPct < 0 ? "▼" : ""} ${fmtNum(Math.abs(q.chgPct), 2)}%${q.manual ? " (수동)" : ""}` }) : h("small", { class: "muted", text: q.manual ? "수동 입력" : "" })];
+      const row = h("div", { class: "iv-hrow" + (open ? " open" : "") + " lv-" + (s.status ? s.status.level : "unknown"), role: "listitem", "data-sym": x.symbol },
+        h("button", { class: "iv-hmain", type: "button", "aria-expanded": String(open), onclick: () => { openSym = open ? null : x.symbol; renderHoldings(); } },
+          h("span", { class: "c0" }, h("b", { text: x.name }), h("small", { class: "muted", text: `${x.symbol} · ${fmtNum(x.qty, x.qty % 1 ? 2 : 0)}주` })),
+          h("span", { class: "c1" }, ...[].concat(price)),
+          h("span", { class: "c2" }, h("b", { class: updown(x.plPct), text: pct(x.plPct, 1) }), h("small", { class: updown(plAmt), text: plAmt == null ? "" : `${plAmt > 0 ? "+" : ""}${won(plAmt)}` })),
+          h("span", { class: "c3" }, h("b", { text: x.weight == null ? "—" : fmtNum(x.weight, 1) + "%" })),
+          h("span", { class: "c4" }, s.status ? chip(s.status.level, s.status.label) : null),
+          h("span", { class: "c5" }, ...next),
+          h("span", { class: "c6 iv-chev", "aria-hidden": "true", text: open ? "⌃" : "⌄" })));
+      if (open) {
+        const i = s.ind || {};
+        row.append(h("div", { class: "iv-hdetail" },
+          g ? h("p", { class: "iv-why", text: g.why }) : h("p", { class: "muted", text: "시세 이력이 부족해 판정하지 않습니다." }),
+          h("div", { class: "iv-facts" },
+            fact("평단", px(x.avg_price, x.currency)),
+            fact("평가금액", won(x.value)),
+            fact("20일선", px(i.sma20, x.currency)),
+            fact("60일선", px(i.sma60, x.currency)),
+            fact("RSI(14)", i.rsi == null ? "—" : fmtNum(i.rsi, 0)),
+            g && g.nextStop ? fact(`${g.nextStop.n}차 손절선`, `${px(g.nextStop.price, x.currency)} (${g.nextStop.lv}%)`) : null,
+            g && g.nextTake ? fact(`${g.nextTake.n}차 익절선`, `${px(g.nextTake.price, x.currency)} (+${g.nextTake.lv}%)`) : null,
+            g && g.sell != null ? fact("이번 단계 수량", `약 ${fmtNum(g.sell, g.sell % 1 ? 2 : 0)}주`) : null,
+            q && !q.manual ? fact("장 상태", `${q.state} · ${fmtDateTime(q.time)}`) : null),
+          h("button", { class: "btn", type: "button", text: "📈 그래프 보기", onclick: () => openChart(x) })));
+      }
+      list.append(row);
+    });
+    wrap.append(h("div", { class: "iv-box" },
+      h("div", { class: "iv-box-head" }, h("h3", { text: "보유 종목" }), h("small", { class: "muted", text: "줄을 누르면 이유·지표·그래프" })),
+      list,
+      h("p", { class: "muted small" }, fx ? `환율 ${fmtNum(fx, 2)}원${fxManual ? " (수동 입력)" : ""} 기준 원화 환산` : "환율을 불러오지 못했습니다: ", fx ? null : manualInput("FX", "KRW", "환율(원)"))));
+  }
+  const fact = (k, v) => h("div", { class: "iv-fact" }, h("small", { class: "muted", text: k }), h("b", { text: v }));
+
+  // ── ③ 접힌 구역 ──
+  function renderSim() {
+    $("#tab-sim").replaceChildren(simulator());
+  }
+  // 접힌 구역 제목 옆 요약 (펼치지 않아도 상태가 보이게)
+  function renderHints() {
+    const set = (id, text, lv) => { const el = document.getElementById("hint-" + id); if (el) { el.replaceChildren(lv ? chip(lv, text) : h("small", { class: "muted", text })); } };
+    set("account", E.acct.stage ? `${E.acct.stage.title} · ${pct(E.acct.lossPct, 1)}` : `정상 · ${pct(E.acct.lossPct, 1)}`, E.acct.stage ? E.acct.level : "ok");
+    const wBad = E.weights.filter((w) => w.level !== "ok");
+    set("weights", wBad.length ? `상한 초과 ${wBad.length} · 신호 ${E.signal.label}` : `정상 · 신호 ${E.signal.label}`, wBad.some((w) => w.level === "violate") || E.signal.level === "violate" ? "violate" : wBad.length || E.signal.level !== "ok" ? "warn" : "ok");
+    set("sim", "가정 하락률로 점검선 확인");
+    const late = E.reviews.filter((x) => x.s.overdue).length;
+    const cp = L.compliance(trades());
+    set("log", `${late ? `점검 지연 ${late} · ` : ""}매매 기록 ${cp.n}건${cp.pct != null ? ` · 준수율 ${fmtNum(cp.pct, 0)}%` : ""}`, late ? "warn" : null);
   }
 
   // ── 숫자 입력 칸 (천 단위 쉼표 표시) ──
@@ -305,57 +427,6 @@
 
   // 대시보드 주요 증시와 같은 시세 표시: 현재가 · 전일 대비(빨강 상승/파랑 하락) · 장 상태·시세 성격·기준 시각
   const updown = (v) => (v > 0 ? "up" : v < 0 ? "down" : "");
-  function priceBlock(x) {
-    const q = E.prices[x.symbol];
-    if (!q) return h("span", { class: "iv-pb" }, h("small", { class: "lv-text-warn", text: "시세를 불러오지 못했습니다" }), manualInput(x.symbol, x.currency));
-    if (q.manual) return h("span", { class: "iv-pb" }, h("b", { text: px(q.price, x.currency) }), h("small", { class: "muted", text: "수동 입력값" }));
-    const arrow = q.chg > 0 ? "▲" : q.chg < 0 ? "▼" : "";
-    return h("span", { class: "iv-pb" },
-      h("b", { text: px(q.price, x.currency) }),
-      q.chgPct != null ? h("small", { class: updown(q.chg), text: `${arrow} ${px(Math.abs(q.chg), x.currency)} (${q.chgPct > 0 ? "+" : ""}${fmtNum(q.chgPct, 2)}%)` }) : null,
-      h("small", { class: "muted", text: `${q.state} · ${q.quality} · ${fmtDateTime(q.time)} 기준` }));
-  }
-  // 종목 이름 (누르면 그래프)
-  const nameBtn = (x) => h("button", { class: "iv-name", type: "button", title: "그래프 보기", onclick: () => openChart(x) }, h("b", { text: x.name }), h("span", { class: "iv-chart-ico", text: " 📈" }));
-
-  // ── 탭1. 요약 ──
-  function renderSummary() {
-    const { pos, acct, r, stops, fx, fxManual, principal } = E;
-    const pl = pos.total - r.account.principal_krw;
-    const p = $("#tab-summary");
-    p.replaceChildren();
-    const stageVal = acct.stage ? `${acct.stage.title} (기준 ${acct.stage.loss_pct}%)` : "점검선 위";
-    p.append(h("div", { class: "iv-cards" },
-      card("평가금액", won(pos.total), pos.missing.length ? `시세 없는 ${pos.missing.length}종목 제외` : `${pos.list.length}종목 · 원화 환산`),
-      card("투자원금 (매수 합산)", principal.total == null ? "환율 필요" : won(principal.total),
-        `원화 ${won(principal.krw)}${principal.usd ? ` + $${fmtNum(principal.usd, 2)} × ${principal.fx ? fmtNum(principal.fx, 2) : "?"}원${principal.fxFromRule ? "(매수 환율)" : "(현재 환율)"}` : ""}`),
-      card("평가손익", `${pl >= 0 ? "+" : ""}${won(pl)}`, `투자원금 대비 ${pct(acct.lossPct, 2)}`, null, updown(pl)),
-      card("계좌 단계", stageVal, `현재 ${pct(acct.lossPct, 1)}` + (acct.next ? ` · 다음 ${acct.next.title}(${acct.next.loss_pct}%)까지 ${pct(acct.next.extraDropPct)}` : " · 모든 점검선 도달"), acct.level)));
-
-    // 종목별 표
-    const tb = h("tbody");
-    pos.list.forEach((x) => {
-      const s = stops.find((y) => y.pos.symbol === x.symbol);
-      const plAmt = x.value != null && x.cost != null ? x.value - x.cost : null;
-      tb.append(h("tr", null,
-        h("td", null, nameBtn(x), h("br"), h("small", { class: "muted", text: `${x.symbol} · ${fmtNum(x.qty, x.qty % 1 ? 2 : 0)}주${x.theme ? " · " + x.theme : ""}` })),
-        h("td", { class: "num" }, priceBlock(x)),
-        h("td", { class: "num", text: px(x.avg_price, x.currency) }),
-        h("td", { class: "num" }, h("b", { class: updown(x.plPct), text: pct(x.plPct, 2) }), h("br"), h("small", { class: updown(plAmt), text: plAmt == null ? "" : `${plAmt > 0 ? "+" : ""}${won(plAmt)}` })),
-        h("td", { class: "num", text: won(x.value) }),
-        h("td", { class: "num", text: x.weight == null ? "—" : fmtNum(x.weight, 1) + "%" }),
-        h("td", { title: s && s.sig ? s.sig.why : "" }, s ? chip(s.status.level, s.status.label) : null)));
-    });
-    p.append(h("div", { class: "iv-grid2" },
-      h("div", { class: "iv-box" }, h("h3", { text: "종목별 현황" }),
-        h("div", { class: "iv-scroll" }, h("table", { class: "iv-table" },
-          h("thead", null, h("tr", null, ["종목 (누르면 그래프)", "현재가", "평단", "수익률", "평가금액", "비중", "손절 판정"].map((t) => h("th", { text: t })))), tb)),
-        h("p", { class: "muted small" }, fx ? `환율 ${fmtNum(fx, 2)}원${fxManual ? " (수동 입력)" : ""} 기준 원화 환산 · 장 중 1분마다 자동 갱신` : "환율을 불러오지 못했습니다: ", fx ? null : manualInput("FX", "KRW", "환율(원)"))),
-      h("div", { class: "iv-box" }, h("h3", { text: "비중" }), donut(pos))));
-
-    // 시나리오 시뮬레이터
-    p.append(simulator());
-  }
   function card(label, value, sub, lv, valueCls) {
     return h("div", { class: "iv-card" + (lv ? " lv-" + lv : "") }, h("small", { class: "muted", text: label }), h("b", { class: valueCls || "", text: value }), h("small", { text: sub || "" }));
   }
@@ -564,47 +635,6 @@
         h("thead", null, h("tr", null, ["점검선", "그 선의 평가금액", "(a) 남은 금액", "(b) 추가 하락률", "행동"].map((t) => h("th", { text: t })))), tb)),
       h("p", { class: "muted small", text: `현재 평가금액 ${won(pos.total)} · 투자원금 ${won(r.account.principal_krw)}` })));
   }
-
-  // ── 탭3. 종목별 손절 ──
-  function renderStops() {
-    const p = $("#tab-stops");
-    p.replaceChildren();
-    p.append(h("div", { class: "iv-box iv-rulebox" },
-      h("h3", { text: "손절 판정 규칙 (대시보드 포트폴리오와 같음)" }),
-      h("p", { class: "small muted", text: "위에서부터 먼저 걸리는 하나로 판정합니다. 숫자는 config.js 의 portfolio 설정을 대시보드와 함께 씁니다." }),
-      h("ol", { class: "iv-rule-list" },
-        h("li", null, h("b", { text: "1·2·3차 손절 (위반)" }), ` — 평단 대비 ${SIG.stopLevels.join("% / ")}% 에 닿으면 단계마다 원래 수량의 1/3, 3차는 남은 전량 정리`),
-        h("li", null, h("b", { text: "1·2·3차 익절 (경고)" }), ` — 평단 대비 +${SIG.takeLevels.join("% / +")}% 에 닿으면 단계마다 원래 수량의 1/3, 3차는 남은 전량 익절`),
-        h("li", null, h("b", { text: "익절 검토 (경고)" }), " — 수익 중인데 60일선 아래 + 20일선도 60일선 밑"),
-        h("li", null, h("b", { text: "매도 검토 (위반)" }), " — 60일선 아래 + 20일선도 60일선 밑 (하락 추세)"),
-        h("li", null, h("b", { text: "주의 (경고)" }), " — 20일선 아래"),
-        h("li", null, h("b", { text: "보유 · 과열 (정상)" }), ` — RSI ${SIG.rsiHot} 이상, 추가 매수 쉬기`),
-        h("li", null, h("b", { text: "보유 (정상)" }), " — 그 밖의 경우 (20일선 위 상승 추세)"))));
-    E.stops.forEach((s) => {
-      const x = s.pos;
-      const i = s.ind || {};
-      const broken = s.dist != null && s.dist > 0;
-      const nowPL = x.value != null && x.cost != null ? x.value - x.cost : null;
-      const body = h("div", { class: "iv-stop-grid" },
-        kv("현재가", px(x.price, x.currency) + (x.open ? " (장중)" : "")),
-        kv("수익률", pct(x.plPct, 2)),
-        kv("다음 손절선", s.sig && s.sig.nextStop ? `${s.sig.nextStop.n}차 ${s.sig.nextStop.lv}% · ${px(s.sig.nextStop.price, x.currency)}` : "모두 도달"),
-        kv("다음 익절선", s.sig && s.sig.nextTake ? `${s.sig.nextTake.n}차 +${s.sig.nextTake.lv}% · ${px(s.sig.nextTake.price, x.currency)}` : "모두 도달"),
-        kv("손절선까지", s.dist == null ? "—" : broken ? `이미 이탈 (손절선이 ${fmtNum(s.dist, 1)}% 위)` : `${pct(s.dist, 2)} 더 내리면 닿음`),
-        broken
-          ? kv("지금 정리 시 손익(평단 대비)", nowPL == null ? "—" : (nowPL >= 0 ? "+" : "") + won(nowPL))
-          : kv("손절선에서 정리 시 손익", s.lossAt == null ? "—" : (s.lossAt >= 0 ? "+" : "") + won(s.lossAt)),
-        kv("20일선 / 60일선", `${px(i.sma20, x.currency)} / ${px(i.sma60, x.currency)}`),
-        kv("RSI(14)", i.rsi == null ? "—" : fmtNum(i.rsi, 0)),
-        kv("이번 단계 매도 수량", s.sig && s.sig.sell != null ? `약 ${fmtNum(s.sig.sell, s.sig.sell % 1 ? 2 : 0)}주` : "—"));
-      p.append(h("div", { class: "iv-box iv-stop lv-" + s.status.level },
-        h("div", { class: "iv-stop-head" }, nameBtn(x), h("small", { class: "muted", text: x.symbol }), chip(s.status.level, s.status.label)),
-        body,
-        s.sig ? h("div", { class: "iv-opinion lv-" + s.status.level }, h("b", { text: s.sig.label }), h("p", { text: s.sig.why })) : h("p", { class: "muted small", text: "시세 이력이 부족해 판정하지 않습니다." })));
-    });
-    p.append(h("p", { class: "muted small", text: "판정은 정해 둔 규칙과 이동평균·RSI로 자동 계산한 참고 정보이며 투자 자문이 아닙니다." }));
-  }
-  const kv = (k, v) => h("div", { class: "iv-kv" }, h("small", { class: "muted", text: k }), h("b", { text: v }));
 
   // ── 탭4. 비중 상한 · 메모리 신호표 ──
   function renderWeights() {
@@ -917,9 +947,8 @@
   // 6. 탭 전환 · 새로고침 · 시작
   // ─────────────────────────────────────────────────────────────
   function showTab(id) {
-    $$(".iv-tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === id));
-    $$(".iv-panel").forEach((p) => p.classList.toggle("hidden", p.id !== "tab-" + id));
-    Store.set("invest.tab", id);
+    if (id === "summary" || id === "stops") return; // 맨 위 화면
+    openSec(id, false);
   }
 
   let timer = null;
@@ -935,14 +964,22 @@
   }
 
   window.addEventListener("DOMContentLoaded", () => {
-    $$(".iv-tab").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+    // 접힌 구역: 펼친 상태를 기억해 다음에 열 때도 그대로
+    const opened = new Set(Store.get("invest.open", []) || []);
+    $$(".iv-sec").forEach((d) => {
+      d.open = opened.has(d.dataset.sec);
+      d.addEventListener("toggle", () => {
+        const now = new Set(Store.get("invest.open", []) || []);
+        d.open ? now.add(d.dataset.sec) : now.delete(d.dataset.sec);
+        Store.set("invest.open", [...now]);
+      });
+    });
     $("#ivRefresh").addEventListener("click", () => refresh(true));
     $("#ivRulesBtn").addEventListener("click", openRules);
     // 같은 PC의 다른 탭(대시보드 포트폴리오)에서 보유 종목을 고치면 바로 반영
     window.addEventListener("storage", (e) => { if (e.key && e.key.endsWith("invest.rules")) refresh(); });
     App.on("resume", () => refresh());
     App.on("sync-updated", () => renderAll()); // 다른 기기에서 바뀐 규칙·기록 반영
-    showTab(Store.get("invest.tab", "summary"));
     renderAll();
     refresh();
   });

@@ -230,3 +230,88 @@
 .iv-opinion.lv-violate { border-left-color: var(--bad); }
 .iv-opinion.lv-warn { border-left-color: var(--warn); }
 .iv-opinion.lv-ok { border-left-color: var(--ok); }
+
+/* ══ 개편 화면 (한 페이지) ══ */
+.iv-main { display: flex; flex-direction: column; gap: 14px; }
+.iv-top { display: flex; flex-direction: column; gap: 12px; }
+.iv-card { border-left: 4px solid var(--line); }
+.iv-card.lv-ok { border-left-color: var(--ok); }
+.iv-card.lv-warn, .iv-card.lv-caution { border-left-color: var(--warn); }
+.iv-card.lv-violate { border-left-color: var(--bad); }
+.iv-card > small:last-child { color: var(--muted); }
+
+/* 오늘 할 일: 한 줄 = 상태칩 · 대상 · 할 일 */
+.iv-todo ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.iv-todo li + li { border-top: 1px solid var(--line); }
+.iv-todo-row { width: 100%; display: grid; grid-template-columns: 220px 130px 1fr auto; gap: 10px; align-items: center; padding: 10px 4px; background: none; border: 0; font: inherit; color: var(--ink); text-align: left; cursor: pointer; border-radius: 10px; }
+.iv-todo-row:hover { background: var(--soft); }
+.iv-todo-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.iv-todo-act { color: var(--ink); font-weight: 600; }
+.iv-chev { color: var(--muted); font-size: 1.1rem; }
+
+/* 보유 종목 표 (줄 단위, 누르면 펼침) */
+.iv-box-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+.iv-box-head h3 { margin: 0; }
+.iv-hlist { display: flex; flex-direction: column; }
+.iv-hrow { border-bottom: 1px solid var(--line); }
+.iv-hhead, .iv-hmain { display: grid; grid-template-columns: minmax(120px, 1.5fr) 1fr 1fr 0.6fr 1fr 1.5fr 20px; gap: 10px; align-items: center; }
+.iv-hhead { padding: 6px 8px; font-size: 0.76rem; color: var(--muted); font-weight: 700; }
+.iv-hmain { width: 100%; padding: 12px 8px; background: none; border: 0; border-left: 4px solid transparent; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.iv-hmain:hover { background: var(--soft); }
+.iv-hrow.lv-violate .iv-hmain { border-left-color: var(--bad); }
+.iv-hrow.lv-warn .iv-hmain, .iv-hrow.lv-caution .iv-hmain { border-left-color: var(--warn); }
+.iv-hrow.lv-ok .iv-hmain { border-left-color: var(--ok); }
+.iv-hmain > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-variant-numeric: tabular-nums; }
+.iv-hmain .c1, .iv-hmain .c2, .iv-hmain .c3, .iv-hhead .c1, .iv-hhead .c2, .iv-hhead .c3 { text-align: right; align-items: flex-end; }
+.iv-hmain .c0 b { overflow-wrap: anywhere; }
+.iv-hmain .c4 { align-items: flex-start; }
+.iv-hmain small { font-size: 0.78rem; }
+.iv-hrow.open .iv-hmain { background: var(--soft); }
+.iv-hdetail { padding: 4px 12px 16px 16px; background: var(--soft); display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.iv-why { margin: 0; line-height: 1.6; font-weight: 600; }
+.iv-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px 16px; width: 100%; }
+.iv-fact { display: flex; flex-direction: column; gap: 2px; }
+.iv-fact b { font-variant-numeric: tabular-nums; font-size: 0.92rem; }
+
+/* 접힌 구역 */
+.iv-sec { background: var(--card); border: 1px solid var(--line); border-radius: 18px; }
+.iv-sec > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 14px 18px; cursor: pointer; font-weight: 800; }
+.iv-sec > summary::-webkit-details-marker { display: none; }
+.iv-sec > summary::after { content: "⌄"; margin-left: auto; color: var(--muted); font-size: 1.1rem; }
+.iv-sec[open] > summary::after { content: "⌃"; }
+.iv-sec > summary:hover { background: var(--soft); border-radius: 18px; }
+.iv-sec[open] > summary { border-bottom: 1px solid var(--line); border-radius: 18px 18px 0 0; }
+.iv-sec .iv-panel { padding: 14px; }
+.iv-sec .iv-panel .iv-box { box-shadow: none; }
+.iv-hint { font-weight: 400; }
+
+@media (max-width: 900px) {
+  /* 모바일: 종목 · 현재가 · 수익률 / 판정 · 다음 단계 두 줄로 */
+  .iv-hhead { display: none; }
+  .iv-hmain { grid-template-columns: 1.3fr 1fr 1fr 16px; grid-template-areas: "n p r v" "s x x x"; row-gap: 8px; }
+  .iv-hmain .c0 { grid-area: n; } .iv-hmain .c1 { grid-area: p; } .iv-hmain .c2 { grid-area: r; }
+  .iv-hmain .c3 { display: none; } .iv-hmain .c4 { grid-area: s; } .iv-hmain .c5 { grid-area: x; flex-direction: row; flex-wrap: wrap; gap: 4px 12px; } .iv-hmain .c6 { grid-area: v; }
+  .iv-todo-row { grid-template-columns: auto 1fr auto; grid-template-areas: "c t v" "a a a"; row-gap: 4px; }
+  .iv-todo-tags { grid-area: c; } .iv-todo-row b { grid-area: t; } .iv-todo-act { grid-area: a; font-size: 0.9rem; } .iv-todo-row .iv-chev { grid-area: v; }
+}
+@media (max-width: 600px) {
+  .iv-cards { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .iv-card { padding: 10px 12px; }
+  .iv-sec > summary { padding: 12px 14px; flex-wrap: wrap; }
+  .iv-sec .iv-panel { padding: 10px; }
+}
+
+/* 휴대폰: 칸이 내용 너비보다 좁아질 수 있게 (화면 오른쪽 잘림 방지) */
+.iv-main > *, .iv-top > *, .iv-box { min-width: 0; }
+@media (max-width: 900px) {
+  .iv-hmain { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 16px; }
+  .iv-todo-row { grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto; }
+}
+@media (max-width: 600px) {
+  .iv-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .iv-card b { font-size: 1.05rem; }
+  .iv-box { padding: 14px 12px; }
+  .iv-box-head small { display: none; }
+  .iv-hmain { padding: 10px 6px; gap: 6px; }
+  .iv-hdetail { padding: 4px 8px 14px 10px; }
+}

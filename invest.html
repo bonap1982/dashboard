@@ -8,8 +8,8 @@
   <title>투자 규칙 점검</title>
   <!-- Pretendard 폰트 (CDN). 불러오지 못하면 시스템 폰트로 자동 대체 -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="style.css?v=261209i" />
-  <link rel="stylesheet" href="invest.css?v=261209i" />
+  <link rel="stylesheet" href="style.css?v=261209j" />
+  <link rel="stylesheet" href="invest.css?v=261209j" />
   <!-- 화면 깜빡임 방지: 대시보드와 같은 테마(라이트/다크/시스템)를 가장 먼저 적용 -->
   <script>
     (function () {
@@ -39,23 +39,29 @@
   </header>
 
   <main class="iv-main">
-    <!-- 위반·경고 배너 (앱을 열면 가장 먼저 보이는 곳) -->
-    <section id="ivAlerts" class="iv-alerts"></section>
+    <!-- ① 핵심 숫자 + 오늘 할 일 (가장 먼저 보이는 곳) -->
+    <section id="ivTop" class="iv-top"></section>
 
-    <!-- 탭 5개 -->
-    <nav class="iv-tabs" role="tablist">
-      <button class="iv-tab active" data-tab="summary" type="button" role="tab">요약</button>
-      <button class="iv-tab" data-tab="account" type="button" role="tab">계좌 점검선</button>
-      <button class="iv-tab" data-tab="stops" type="button" role="tab">종목별 손절</button>
-      <button class="iv-tab" data-tab="weights" type="button" role="tab">비중 · 신호표</button>
-      <button class="iv-tab" data-tab="log" type="button" role="tab">규칙 · 기록</button>
-    </nav>
+    <!-- ② 보유 종목 (줄을 누르면 이유·지표·그래프) -->
+    <section id="ivHold"></section>
 
-    <section id="tab-summary" class="iv-panel"></section>
-    <section id="tab-account" class="iv-panel hidden"></section>
-    <section id="tab-stops" class="iv-panel hidden"></section>
-    <section id="tab-weights" class="iv-panel hidden"></section>
-    <section id="tab-log" class="iv-panel hidden"></section>
+    <!-- ③ 자세히 보기: 필요할 때만 펼침 (제목 옆에 상태 요약) -->
+    <details class="iv-sec" data-sec="account">
+      <summary><span class="iv-sec-title">계좌 점검선</span><span id="hint-account" class="iv-hint"></span></summary>
+      <div id="tab-account" class="iv-panel"></div>
+    </details>
+    <details class="iv-sec" data-sec="weights">
+      <summary><span class="iv-sec-title">비중 · 신호표</span><span id="hint-weights" class="iv-hint"></span></summary>
+      <div id="tab-weights" class="iv-panel"></div>
+    </details>
+    <details class="iv-sec" data-sec="sim">
+      <summary><span class="iv-sec-title">시나리오 시뮬레이터</span><span id="hint-sim" class="iv-hint"></span></summary>
+      <div id="tab-sim" class="iv-panel"></div>
+    </details>
+    <details class="iv-sec" data-sec="log">
+      <summary><span class="iv-sec-title">규칙 · 점검 · 매매 기록</span><span id="hint-log" class="iv-hint"></span></summary>
+      <div id="tab-log" class="iv-panel"></div>
+    </details>
   </main>
 
   <footer class="iv-foot muted small">
@@ -76,11 +82,11 @@
   <div id="toast" class="toast" role="status"></div>
 
   <!-- 스크립트: 설정 → 저장소 → 공통 기능 → 동기화 → 판정 로직 → 화면 -->
-  <script src="config.js?v=261209i"></script>
-  <script src="storage.js?v=261209i"></script>
-  <script src="script.js?v=261209i"></script>
-  <script src="sync.js?v=261209i"></script>
-  <script src="invest-logic.js?v=261209i"></script>
-  <script src="invest.js?v=261209i"></script>
+  <script src="config.js?v=261209j"></script>
+  <script src="storage.js?v=261209j"></script>
+  <script src="script.js?v=261209j"></script>
+  <script src="sync.js?v=261209j"></script>
+  <script src="invest-logic.js?v=261209j"></script>
+  <script src="invest.js?v=261209j"></script>
 </body>
 </html>
