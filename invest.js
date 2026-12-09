@@ -377,7 +377,7 @@
         h("button", { class: "tool-btn", type: "button", text: "＋ 새 종목 매수", onclick: () => openTrade(null, "buy") })),
       list,
       h("p", { class: "muted small" }, fx ? `환율 ${fmtNum(fx, 2)}원${fxManual ? " (수동 입력)" : ""} 기준 원화 환산` : "환율을 불러오지 못했습니다: ", fx ? null : manualInput("FX", "KRW", "환율(원)"))),
-      tradeBox());
+      tradeBox(), taxBox());
   }
   // ── 매수/매도 기록 (체결 내용을 적으면 보유 수량·평단을 다시 계산) ──
   //   매수: 평단 = (기존 수량×평단 + 산 수량×가격) ÷ 합계 수량 / 매도: 평단 그대로, 확정 손익 = (판 가격 − 평단) × 판 수량
@@ -457,6 +457,29 @@
     saveRules({ ...R, holdings: hs });
     Store.set("invest.trades", trades().filter((x) => x.id !== t.id));
     App.toast("되돌렸습니다"); refresh(true);
+  }
+  // 해외주식 양도세 추정 (올해): (해외 확정 손익 합계 − 기본공제 250만원) × 22% (양도세 20% + 지방소득세 2%)
+  const OVERSEAS_DED = 2500000, OVERSEAS_RATE = 0.22;
+  function taxBox() {
+    const y = String(new Date().getFullYear()), fx = E.fx || null;
+    const sells = tradeList().filter((t) => t.currency === "USD" && t.side === "sell" && t.date.startsWith(y));
+    const usdPos = E.pos.list.filter((x) => x.currency === "USD");
+    if (!sells.length && !usdPos.length) return null;
+    const real = sells.reduce((a, t) => a + t.realized * (t.fx || fx || 0), 0);
+    const base = Math.max(0, real - OVERSEAS_DED), tax = base * OVERSEAS_RATE, left = Math.max(0, OVERSEAS_DED - Math.max(0, real));
+    const unreal = usdPos.reduce((a, x) => a + (x.value != null && x.cost != null ? x.value - x.cost : 0), 0);
+    const sg = (v) => `${v >= 0 ? "+" : "−"}${won(Math.abs(v))}`;
+    return h("div", { class: "iv-box" },
+      h("div", { class: "iv-box-head" }, h("h3", { text: `해외주식 양도세 (${y}년 추정)` }), h("small", { class: "muted", text: `다음 해 5월 확정신고 · 이익−손실 합산 후 기본공제 250만원, 세율 22%` })),
+      h("div", { class: "iv-facts" },
+        fact(`${y}년 해외 확정 손익`, sells.length ? sg(real) : "매도 없음"),
+        fact("남은 기본공제", `${won(left)} / 250만원`),
+        fact("과세표준", won(base)),
+        fact("예상 세금", tax ? won(tax) : "0원"),
+        fact("보유 중 해외 평가손익", sg(unreal))),
+      h("p", { class: "small muted", text: (left > 0 && unreal > 0 ? `올해 안에 해외주식 이익을 약 ${won(Math.min(left, unreal))}까지는 세금 없이 실현할 수 있습니다. ` : "")
+        + (real < 0 && unreal > 0 ? `올해 확정 손실 ${won(-real)}이 있어 그만큼 이익을 더 실현해도 세금이 늘지 않습니다. ` : "")
+        + "참고용 추정입니다. 실제 세금은 매수일·매도일 환율로 각각 원화 환산하고 수수료를 빼서 계산합니다. 국내 상장주식(소액주주)은 양도세가 없습니다." }));
   }
   let tradeOpen = false;
   function tradeBox() {
