@@ -103,7 +103,7 @@ window.RealEstate = (() => {
     if (R.inv.list.length) el.append(table("투자 목적", R.inv, true));
     if (R.live.list.length) el.append(table("거주 목적", R.live, false));
     el.append(monthBox());
-    el.append(h("p", { class: "muted small", text: "시세는 직접 넣은 값입니다(기준일 표시). 세금·중개수수료 등 팔 때 드는 비용은 빼지 않았습니다." }));
+    el.append(h("p", { class: "muted small", text: "시세는 직접 넣은 값입니다(기준일이 오래되면 알림). 세금·중개수수료 등 팔 때 드는 비용은 빼지 않았습니다." }));
   }
   function todoList(alerts) {
     if (!alerts.length) return h("p", { class: "muted", text: "✓ 확인할 것이 없습니다." });
@@ -117,7 +117,7 @@ window.RealEstate = (() => {
     const body = g.list.map((x) => {
       const cells = [
         h("td", null, h("b", { text: x.name }), x.area ? h("small", { class: "muted", text: ` ${fmtNum(x.area, x.area % 1 ? 2 : 0)}㎡` }) : null),
-        h("td", { class: "num" }, h("span", { text: eok(x.price) }), h("br"), h("small", { class: x.ageDays > read().stale_days ? "lv-text-warn" : "muted", text: x.price_date ? `${x.price_date.slice(2).replace(/-/g, ".")} 기준` : "기준일 없음" })),
+        h("td", { class: "num", text: eok(x.price) }), // 시세 (기준일은 표에 표시하지 않음, 오래되면 알림)
         h("td", { class: "num" }, h("span", { text: eok(x.buy) }), h("br"), h("small", { class: "muted", text: x.buy_date ? x.buy_date.slice(0, 7).replace("-", ".") + " 매입" : "" })),
         h("td", { class: "num" }, h("b", { class: updown(x.pl), text: pct(x.plPct) }), h("br"), h("small", { class: updown(x.pl), text: x.pl == null ? "" : `${x.pl >= 0 ? "+" : ""}${eok(x.pl)}` })),
         h("td", { class: "num" }, h("span", { text: x.loan ? eok(x.loan) : "—" }), h("br"), h("small", { class: "muted", text: x.loan && x.loan_rate ? `${fmtNum(x.loan_rate, 2)}% · 월 ${won(x.interest)}` : "" })),
