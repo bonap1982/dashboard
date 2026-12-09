@@ -55,6 +55,7 @@ window.Pension = (() => {
   const chip = (lv, text) => h("span", { class: "iv-chip lv-" + lv, text: text || LV[lv] });
   const card = (label, value, sub, lv, cls) => h("div", { class: "iv-card" + (lv ? " lv-" + lv : "") }, h("small", { class: "muted", text: label }), h("b", { class: cls || "", text: value }), h("small", { text: sub || "" }));
   // 상품 수익률: 투자원금이 있으면 계산, 없으면 입력값
+  const mdOf = (d) => (d ? d.slice(5).replace("-", "/") : ""); // 2026-12-09 → 12/09
   const retOf = (x) => (x.principal > 0 && x.value > 0 ? (x.value / x.principal - 1) * 100 : x.return_pct ?? null);
 
   // ─────────────────────────────────────────────────────────────
@@ -83,10 +84,13 @@ window.Pension = (() => {
   const dayKST = (t) => new Date((t + 9 * 3600) * 1000).toISOString().slice(0, 10); // 초 → 한국 날짜
   async function loadPx(force) {
     const p = read();
-    const syms = [...new Set(p.products.filter((x) => x.symbol).map((x) => x.symbol))];
-    if (!syms.length || pxLoading || !p.as_of) return;
+    const dayOf = {}; // 종목코드 → 그 상품의 기준일 (상품 기준일이 없으면 전체 기준일)
+    p.products.filter((x) => x.symbol && (x.as_of || p.as_of)).forEach((x) => { dayOf[x.symbol] = x.as_of || p.as_of; });
+    const syms = Object.keys(dayOf);
+    if (!syms.length || pxLoading) return;
+    const sig = syms.map((x) => x + "@" + dayOf[x]).sort().join(",");
     const c = pxCache();
-    if (!force && c && c.asof === p.as_of && Date.now() - c.at < 5 * 60e3 && syms.every((x) => c.data[x])) return;
+    if (!force && c && c.sig === sig && Date.now() - c.at < 5 * 60e3) return;
     pxLoading = true;
     try {
       const data = {};
@@ -98,13 +102,13 @@ window.Pension = (() => {
           if (!x || !x.timestamp) return;
           const cl = ((x.indicators || {}).quote || [{}])[0].close || [];
           const rows = x.timestamp.map((t, k) => [dayKST(t), cl[k]]).filter((v) => v[1] > 0);
-          const before = rows.filter((v) => v[0] <= p.as_of);
+          const before = rows.filter((v) => v[0] <= dayOf[r.symbol]);
           const m = x.meta || {};
-          data[r.symbol] = { base: before.length ? before[before.length - 1][1] : null, baseDay: before.length ? before[before.length - 1][0] : null,
+          data[r.symbol] = { day: dayOf[r.symbol], base: before.length ? before[before.length - 1][1] : null, baseDay: before.length ? before[before.length - 1][0] : null,
             last: m.regularMarketPrice || (rows.length ? rows[rows.length - 1][1] : null), time: m.regularMarketTime ? m.regularMarketTime * 1000 : null };
         });
       }
-      Store.set(PX_KEY, { at: Date.now(), asof: p.as_of, data });
+      Store.set(PX_KEY, { at: Date.now(), sig, data });
       App.emit("pension-updated");
     } catch (e) { console.warn("퇴직연금 시세 실패", e); } finally { pxLoading = false; }
   }
@@ -114,11 +118,11 @@ window.Pension = (() => {
   // ─────────────────────────────────────────────────────────────
   function evaluate() {
     const p = read();
-    const c = pxCache(), px = c && c.asof === p.as_of ? c.data : {};
+    const c = pxCache(), px = (c && c.data) || {};
     const prods = (p.products || []).filter((x) => x && x.name).map((x) => {
-      const q = x.symbol && px[x.symbol];
-      if (q && q.base > 0 && q.last > 0) return { ...x, base_value: x.value, value: (x.value * q.last) / q.base, live: { chg: (q.last / q.base - 1) * 100, time: q.time } };
-      return { ...x, base_value: x.value, live: null };
+      const q = x.symbol && px[x.symbol] && px[x.symbol].day === (x.as_of || p.as_of) ? px[x.symbol] : null;
+      if (q && q.base > 0 && q.last > 0) return { ...x, day: x.as_of || p.as_of, base_value: x.value, value: (x.value * q.last) / q.base, live: { chg: (q.last / q.base - 1) * 100, time: q.time } };
+      return { ...x, day: x.as_of || p.as_of, base_value: x.value, live: null };
     });
     const liveCount = prods.filter((x) => x.live).length;
     const pxTime = prods.reduce((a, x) => (x.live && x.live.time > a ? x.live.time : a), 0);
@@ -221,7 +225,7 @@ window.Pension = (() => {
     const worstRisk = P.risk.reduce((a, x) => (!a || x.pct > a.pct ? x : a), null);
     el.append(h("div", { class: "iv-cards" },
       card("총 평가금액", won(cls.total), P.liveCount
-        ? `실시간 추정 · ETF ${P.liveCount}개 시세 ${App.fmtTime(P.pxTime)}${P.prods.length > P.liveCount ? ` · 펀드 ${P.prods.length - P.liveCount}개는 ${p.as_of} 값` : ""}`
+        ? `실시간 추정 · ETF ${P.liveCount}개 시세 ${App.fmtTime(P.pxTime)}${P.prods.length > P.liveCount ? ` · 펀드 ${P.prods.length - P.liveCount}개는 ${[...new Set(P.prods.filter((x) => !x.live).map((x) => mdOf(x.day)))].join("·")} 값` : ""}`
         : `${P.prods.length}개 상품${p.as_of ? ` · ${p.as_of} 기준` : ""}`),
       card("총 손익", `${pl >= 0 ? "+" : ""}${won(pl)}`, `${pct(cls.plPct)} · 투자원금 ${won(cls.principal)}`, null, updown(pl)),
       card("위험자산 비중", P.risk.length ? P.risk.map((x) => `${x.account} ${fmtNum(x.pct, 1)}%`).join(" · ") : "—", `한도 ${p.risk_limit_pct}% (계좌별)`, worstRisk ? worstRisk.level : null),
@@ -279,8 +283,8 @@ window.Pension = (() => {
         h("td", null, h("span", { text: x.account || "—" }), h("br"), h("small", { class: "muted", text: x.broker || "" })),
         h("td", { text: x.asset_class || "기타" }),
         h("td", { class: "num" }, h("span", { text: x.value > 0 ? won(x.value) : "미보유" }), h("br"),
-          x.live ? h("small", { class: updown(x.live.chg), text: `${p.as_of.slice(5).replace("-", "/")} 대비 ${pct(x.live.chg)}` })
-            : h("small", { class: "muted", text: x.symbol ? "시세 받는 중" : `${p.as_of ? p.as_of.slice(5).replace("-", "/") + " " : ""}기준 값` })),
+          x.live ? h("small", { class: updown(x.live.chg), text: `${mdOf(x.day)} 대비 ${pct(x.live.chg)}` })
+            : h("small", { class: "muted", text: x.symbol ? "시세 받는 중" : `${x.day ? mdOf(x.day) + " " : ""}기준 값` })),
         h("td", { class: "num", text: x.principal > 0 ? won(x.principal) : "—" }),
         h("td", { class: "num" }, h("b", { class: updown(r), text: pct(r) })),
         h("td", { class: "num", text: x.value > 0 ? fmtNum(w, 1) + "%" : "—" }),
@@ -412,6 +416,7 @@ window.Pension = (() => {
           field("증권사", x.broker, (v) => (x.broker = v)),
           field("상품명", x.name, (v) => (x.name = v), { wide: true }),
           select("자산군", x.asset_class || "기타", D.asset_classes, (v) => (x.asset_class = v)),
+          field("이 상품 기준일 (비우면 ① 기준일)", x.as_of, (v) => (x.as_of = v), { type: "date" }),
           field("종목코드 (ETF 실시간, 선택)", x.symbol, (v) => (x.symbol = v), { ph: "6자리 종목코드" }),
           field("평가금액 (원)", x.value, (v) => (x.value = v), { num: true }),
           field("투자원금 (원, 선택)", x.principal, (v) => (x.principal = v), { num: true }),
@@ -461,7 +466,7 @@ window.Pension = (() => {
     }
     function commit() {
       const products = D.products.map((x) => ({ account: x.account || "DC", broker: String(x.broker || "").trim(), name: String(x.name || "").trim(), asset_class: x.asset_class || "기타",
-        value: num(x.value) || 0, principal: num(x.principal), return_pct: num(x.return_pct), ...symOf(x.symbol) }));
+        value: num(x.value) || 0, principal: num(x.principal), return_pct: num(x.return_pct), ...symOf(x.symbol), ...(x.as_of ? { as_of: x.as_of } : {}) }));
       const bad = products.findIndex((x) => !x.name || x.value < 0);
       if (bad >= 0) { showMsg(`상품 ${bad + 1}: 상품명과 평가금액을 확인하세요.`, true); return; }
       const removed = products.filter((x) => !(x.value > 0)).length;
@@ -500,12 +505,19 @@ window.Pension = (() => {
       const stock = m[1] === "setup" ? src.stock : null;
       const mons = m[1] === "setup" && Array.isArray(src.months) ? src.months.filter((x) => /^\d{4}-\d{2}$/.test(x.month) && x.value > 0) : null; // 월말 기록
       const syms = m[1] === "setup" && src.symbols && typeof src.symbols === "object" ? src.symbols : null; // 상품명 → 종목코드
-      if (!pen && !stock && !(mons && mons.length) && !syms) throw new Error("넣을 내용이 없습니다");
+      const upd = m[1] === "setup" && Array.isArray(src.update) ? src.update.filter((x) => x && x.name && x.value > 0) : null; // 상품 금액 갱신
+      if (!pen && !stock && !(mons && mons.length) && !syms && !(upd && upd.length)) throw new Error("넣을 내용이 없습니다");
       if (pen && (!Array.isArray(pen.products) || !pen.products.length)) throw new Error("퇴직연금 상품 목록이 없습니다");
       if (stock && (!Array.isArray(stock.holdings) || !stock.holdings.length)) throw new Error("주식 보유 종목이 없습니다");
       const lines = [];
       if (stock) lines.push(`· 주식 보유 종목 ${stock.holdings.length}개: ${stock.holdings.map((x) => x.name).join(", ")}`);
       if (pen) lines.push(`· 퇴직연금 상품 ${pen.products.length}개${pen.as_of ? ` (${pen.as_of} 기준)` : ""}`);
+      if (upd && upd.length) {
+        const have = new Set(read().products.map((x) => x.name));
+        const miss = upd.filter((x) => !have.has(x.name));
+        if (miss.length) throw new Error("저장된 상품 중에 없는 이름: " + miss.map((x) => x.name).join(", "));
+        lines.push(`· 퇴직연금 상품 금액 갱신 ${upd.length}개: ${upd.map((x) => x.name).join(", ")}`);
+      }
       if (syms) lines.push(`· 퇴직연금 ETF 실시간 시세 코드 ${Object.keys(syms).length}개`);
       if (mons && mons.length) lines.push(`· 퇴직연금 월말 기록 ${mons.length}개월 (${mons[0].month} ~ ${mons[mons.length - 1].month})`);
       if (!window.confirm("아래 내용으로 다시 설정할까요?\n\n" + lines.join("\n") + "\n\n지금 저장된 같은 항목은 이 내용으로 바뀝니다.")) return;
@@ -523,6 +535,11 @@ window.Pension = (() => {
         const cur = read();
         save({ ...cur, products: cur.products.map((x) => (syms[x.name] ? { ...x, symbol: syms[x.name] } : x)) });
         Store.set(PX_KEY, null); // 시세 새로 받기
+      }
+      if (upd && upd.length) {
+        const cur = read(), by = Object.fromEntries(upd.map((x) => [x.name, x]));
+        save({ ...cur, products: cur.products.map((x) => (by[x.name] ? { ...x, value: by[x.name].value, principal: by[x.name].principal ?? x.principal,
+          ...(by[x.name].as_of ? { as_of: by[x.name].as_of } : {}) } : x)) });
       }
       if (mons) mons.forEach((x) => setSt("pm:" + x.month, { value: x.value, return_pct: x.return_pct ?? null }));
       Store.set("invest.zone", stock ? "total" : "pension");
