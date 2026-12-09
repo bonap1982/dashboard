@@ -366,5 +366,39 @@ window.Pension = (() => {
     App.openModal("⚙ 퇴직연금 설정", body, { wide: true, noFocus: true });
   }
 
+  // ─────────────────────────────────────────────────────────────
+  // 5. 링크로 한 번에 넣기: invest.html#pension=<base64url(JSON)>
+  //   '#' 뒤 내용은 서버로 전송되지 않음. 확인을 받은 뒤 저장하고 주소창에서 지움
+  // ─────────────────────────────────────────────────────────────
+  function importFromHash() {
+    const m = location.hash.match(/^#pension=([A-Za-z0-9_-]+)$/);
+    if (!m) return;
+    history.replaceState(null, "", location.pathname + location.search); // 주소창에서 데이터 지우기
+    try {
+      const b64 = m[1].replace(/-/g, "+").replace(/_/g, "/");
+      const bytes = Uint8Array.from(atob(b64 + "===".slice((b64.length + 3) % 4)), (c) => c.charCodeAt(0));
+      const src = JSON.parse(new TextDecoder().decode(bytes));
+      if (!Array.isArray(src.products) || !src.products.length) throw new Error("상품 목록이 없습니다");
+      const cur = read();
+      const msg = `퇴직연금 상품 ${src.products.length}개${src.as_of ? ` (${src.as_of} 기준)` : ""}를 넣을까요?` +
+        (cur.products.length ? `\n\n지금 저장된 상품 ${cur.products.length}개는 이 내용으로 바뀝니다. (목표 비중·한도 설정은 그대로)` : "");
+      if (!window.confirm(msg)) return;
+      save({ ...cur, as_of: src.as_of || cur.as_of, products: src.products, ...(src.kpi ? { kpi: { ...cur.kpi, ...src.kpi } } : {}) });
+      Store.set("invest.zone", "pension");
+      setTimeout(() => App.toast(`퇴직연금 상품 ${src.products.length}개 저장됨`), 300);
+    } catch (e) {
+      setTimeout(() => App.toast("링크의 퇴직연금 내용을 읽지 못했습니다: " + e.message), 300);
+    }
+  }
+  // 화면을 그리기 전에 먼저 처리 (invest.js보다 먼저 등록됨)
+  window.addEventListener("DOMContentLoaded", importFromHash);
+  window.addEventListener("hashchange", () => {
+    if (!/^#pension=/.test(location.hash)) return;
+    importFromHash();
+    App.emit("pension-updated");
+    const tab = document.querySelector('.iv-tab[data-zone="pension"]');
+    if (tab) tab.click();
+  });
+
   return { evaluate, render, openSettings, donut, read };
 })();
