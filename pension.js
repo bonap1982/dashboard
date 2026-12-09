@@ -88,7 +88,7 @@ window.Pension = (() => {
     p.products.filter((x) => x.symbol && (x.as_of || p.as_of)).forEach((x) => { dayOf[x.symbol] = x.as_of || p.as_of; });
     const syms = Object.keys(dayOf);
     if (!syms.length || pxLoading) return;
-    const sig = syms.map((x) => x + "@" + dayOf[x]).sort().join(",");
+    const sig = "m2:" + syms.map((x) => x + "@" + dayOf[x]).sort().join(","); // m2: 전월말 종가 포함 형식
     const c = pxCache();
     if (!force && c && c.sig === sig && Date.now() - c.at < 5 * 60e3) return;
     pxLoading = true;
@@ -103,8 +103,11 @@ window.Pension = (() => {
           const cl = ((x.indicators || {}).quote || [{}])[0].close || [];
           const rows = x.timestamp.map((t, k) => [dayKST(t), cl[k]]).filter((v) => v[1] > 0);
           const before = rows.filter((v) => v[0] <= dayOf[r.symbol]);
+          const m1 = dayKST(Date.now() / 1000).slice(0, 7) + "-01"; // 이번 달 1일
+          const prevM = rows.filter((v) => v[0] < m1); // 전월말까지
+          const pm = prevM.length ? prevM[prevM.length - 1] : null;
           const m = x.meta || {};
-          data[r.symbol] = { day: dayOf[r.symbol], base: before.length ? before[before.length - 1][1] : null, baseDay: before.length ? before[before.length - 1][0] : null,
+          data[r.symbol] = { day: dayOf[r.symbol], pm: pm ? pm[1] : null, pmDay: pm ? pm[0] : null, base: before.length ? before[before.length - 1][1] : null, baseDay: before.length ? before[before.length - 1][0] : null,
             last: m.regularMarketPrice || (rows.length ? rows[rows.length - 1][1] : null), time: m.regularMarketTime ? m.regularMarketTime * 1000 : null };
         });
       }
@@ -124,9 +127,9 @@ window.Pension = (() => {
       // 보유수량이 있으면 앱과 같이 '수량 × 현재가'로 계산
       if (q && x.qty > 0 && q.last > 0) {
         const v = x.qty * q.last;
-        return { ...x, day: x.as_of || p.as_of, base_value: x.value, value: v, live: { chg: x.value > 0 ? (v / x.value - 1) * 100 : 0, time: q.time, qty: true } };
+        return { ...x, day: x.as_of || p.as_of, base_value: x.value, value: v, live: { chg: q.pm > 0 ? (q.last / q.pm - 1) * 100 : null, pmDay: q.pmDay, time: q.time, qty: true } };
       }
-      if (q && q.base > 0 && q.last > 0) return { ...x, day: x.as_of || p.as_of, base_value: x.value, value: (x.value * q.last) / q.base, live: { chg: (q.last / q.base - 1) * 100, time: q.time } };
+      if (q && q.base > 0 && q.last > 0) return { ...x, day: x.as_of || p.as_of, base_value: x.value, value: (x.value * q.last) / q.base, live: { chg: q.pm > 0 ? (q.last / q.pm - 1) * 100 : null, pmDay: q.pmDay, time: q.time } };
       return { ...x, day: x.as_of || p.as_of, base_value: x.value, live: null };
     });
     const liveCount = prods.filter((x) => x.live).length;
@@ -288,7 +291,8 @@ window.Pension = (() => {
         h("td", null, h("span", { text: x.account || "—" }), h("br"), h("small", { class: "muted", text: x.broker || "" })),
         h("td", { text: x.asset_class || "기타" }),
         h("td", { class: "num" }, h("span", { text: x.value > 0 ? won(x.value) : "미보유" }), h("br"),
-          x.live ? h("small", { class: updown(x.live.chg), text: `${mdOf(x.day)} 대비 ${pct(x.live.chg)}` })
+          x.live ? h("small", { class: x.live.chg != null ? updown(x.live.chg) : "muted",
+              text: x.live.chg != null ? `${+x.live.pmDay.slice(5, 7)}월말 대비 ${pct(x.live.chg)}` : "실시간" })
             : h("small", { class: "muted", text: x.symbol ? "시세 받는 중" : `${x.day ? mdOf(x.day) + " " : ""}기준 값` })),
         h("td", { class: "num", text: x.principal > 0 ? won(x.principal) : "—" }),
         h("td", { class: "num" }, h("b", { class: updown(r), text: pct(r) })),
@@ -301,7 +305,7 @@ window.Pension = (() => {
     el.append(h("div", { class: "iv-box" },
       h("div", { class: "iv-box-head" }, h("h3", { text: filter ? `상품별 현황 · ${filter}` : "상품별 현황" }),
         filter ? h("button", { class: "tool-btn", type: "button", text: "✕ 전체 보기", onclick: () => setFilter(filter) }) : null,
-        h("small", { class: "muted", text: "ETF = 기준일 금액 × 시세 변화(그 뒤 매매는 미반영), 펀드 = 기준일 값" }),
+        h("small", { class: "muted", text: "ETF = 보유수량 × 현재가 · % = 전월말 대비, 펀드 = 기준일 값" }),
         h("button", { class: "tool-btn", type: "button", text: "✎ 금액 고치기", onclick: openSettings })),
       h("div", { class: "iv-scroll" }, h("table", { class: "iv-table" },
         h("thead", null, h("tr", null, ["상품", "계좌", "자산군", "평가금액", "투자원금", "수익률", "비중", "그래프"].map((t, i) => h("th", { class: i > 2 ? "num" : "", text: t })))), tb))));
