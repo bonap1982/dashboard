@@ -112,7 +112,7 @@
     const cache = Store.get("cache.invest.prices", null);
     // 장이 열려 있으면 1분, 닫혀 있으면 규칙의 캐시 시간(기본 5분)
     const ttl = (cache && cache.active ? 1 : r.price_cache_minutes) * 60000;
-    const fresh = cache && cache.key === key && Date.now() - cache.at < ttl;
+    const fresh = cache && cache.key === key && cache.fxCloses && Date.now() - cache.at < ttl; // 예전 저장분(환율 이력 없음)은 새로 받음
     if (!force && fresh) { market = { data: cache.data, fx: cache.fx, fxCloses: cache.fxCloses || [], hist: cache.hist || {}, at: cache.at, err: "", active: cache.active }; return; }
     if (!syms.length) { market = { data: {}, fx: null, at: 0, err: "" }; return; }
     try {
@@ -609,6 +609,12 @@
     }
     return sum;
   }
+  // 지난 달 말 부동산 순자산 추정 (월별 기록이 없을 때): 그달 말에 이미 갖고 있던(살던) 집만, 지금 순자산 기준
+  function reAtMonthEnd(month) {
+    const end = keyOf(new Date(+month.slice(0, 4), +month.slice(5, 7), 0));
+    const list = RealEstate.evaluate().items.filter((x) => !(x.buy_date && x.buy_date > end) && !(x.tenant && x.lease_start && x.lease_start > end));
+    return list.length ? list.reduce((a, x) => a + (x.equity || 0), 0) : null;
+  }
   function totalMonths(hasS, hasP, hasR) {
     const all = stateList(), by = {};
     const get = (m) => (by[m] = by[m] || { month: m });
@@ -620,9 +626,10 @@
     });
     return Object.values(by).sort((a, b) => (a.month < b.month ? -1 : 1)).map((r) => {
       const est = !r.tm && hasS ? stockAtMonthEnd(r.month) : null;
-      const stock = r.tm ? r.tm.stock : est, pension = r.tm ? r.tm.pension : r.pm ?? null, re = r.tm ? r.tm.re : r.rm ?? null;
+      const estRe = !r.tm && r.rm == null && hasR ? reAtMonthEnd(r.month) : null;
+      const stock = r.tm ? r.tm.stock : est, pension = r.tm ? r.tm.pension : r.pm ?? null, re = r.tm ? r.tm.re : r.rm ?? estRe;
       const parts = [hasS ? stock : 0, hasP ? pension : 0, hasR ? re : 0];
-      return { month: r.month, stock, pension, re, auto: !!r.tm, est: est != null, full: parts.every((v) => v != null), value: parts.reduce((a, v) => a + (v || 0), 0) };
+      return { month: r.month, stock, pension, re, auto: !!r.tm, est: est != null, estRe: estRe != null, full: parts.every((v) => v != null), value: parts.reduce((a, v) => a + (v || 0), 0) };
     });
   }
   function totalMonthBox(hasS, hasP, hasR) {
@@ -631,7 +638,7 @@
       h("small", { class: "muted", text: "이번 달부터 화면을 열 때 자동 기록 · 지난 달은 퇴직연금·부동산 월별 기록, 주식은 그달 말 종가로 추정" })));
     if (!rows.length) { box.append(h("p", { class: "muted small", text: "아직 기록이 없습니다. 시세를 다 불러오면 이번 달 값이 자동으로 남습니다." })); return box; }
     const full = rows.filter((r) => r.full);
-    const estNote = rows.some((r) => r.est) ? h("p", { class: "small muted", text: "주식 '추정' = 지금 보유 수량에서 그 뒤의 매수/매도 기록을 되돌린 수량 × 그달 마지막 거래일 종가(미국 주식은 그날 환율). 기록하지 않은 거래는 반영되지 않고, 6개월보다 오래된 달은 시세가 없어 '—'입니다." }) : null;
+    const estNote = rows.some((r) => r.est || r.estRe) ? h("p", { class: "small muted", text: "'추정' — 주식: 지금 보유 수량에서 그 뒤의 매수/매도 기록을 되돌린 수량 × 그달 마지막 거래일 종가(미국 주식은 그날 환율). 기록하지 않은 거래는 반영되지 않고, 6개월보다 오래된 달은 시세가 없어 '—'입니다. 부동산: 그달 월별 기록이 없으면 그달 말에 이미 보유·거주 중이던 집의 지금 순자산으로 채웁니다." }) : null;
     if (full.length >= 2) box.append(Pension.monthChart(full.map((r) => ({ month: r.month, value: r.value }))));
     else box.append(h("p", { class: "muted small", text: "그래프는 세 구역 값이 모두 있는 달이 두 달 이상 쌓이면 보여 줍니다." }));
     const cell = (v, on) => h("td", { class: "num" }, !on ? h("span", { class: "muted", text: "" }) : v == null ? h("span", { class: "muted", text: "—" }) : h("span", { text: won(v) }));
@@ -641,7 +648,8 @@
         const prev = rows[rows.indexOf(r) - 1], d = prev && prev.full && r.full ? r.value - prev.value : null;
         return h("tr", null,
           h("td", null, h("b", { text: r.month }), r.month === cur ? h("small", { class: "muted", text: " (진행 중)" }) : null),
-          r.est ? h("td", { class: "num" }, h("span", { text: won(r.stock) }), h("small", { class: "muted", text: " 추정" })) : cell(r.stock, hasS), cell(r.pension, hasP), cell(r.re, hasR),
+          r.est ? h("td", { class: "num" }, h("span", { text: won(r.stock) }), h("small", { class: "muted", text: " 추정" })) : cell(r.stock, hasS), cell(r.pension, hasP),
+          r.estRe ? h("td", { class: "num" }, h("span", { text: won(r.re) }), h("small", { class: "muted", text: " 추정" })) : cell(r.re, hasR),
           h("td", { class: "num" }, h("b", { text: won(r.value) }), r.full ? null : h("small", { class: "muted", text: " 일부" })),
           h("td", { class: "num" }, h("span", { class: updown(d), text: d == null ? "—" : `${d >= 0 ? "+" : ""}${won(d)}` })));
       })))), estNote);
