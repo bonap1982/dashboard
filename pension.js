@@ -293,7 +293,11 @@ window.Pension = (() => {
     // ④ 상품별 표 (계좌 칸 포함, 계좌로 거르기)
     const tb = h("tbody");
     const shown = filter ? P.prods.filter((x) => acctKey(x) === filter) : P.prods;
-    shown.forEach((x) => {
+    const cashLast = (x) => (x.asset_class === "현금성·원리금보장" ? 1 : 0);
+    accts.filter((g) => shown.some((x) => acctKey(x) === g.key)).forEach((g) => {
+      // 계좌 구분 줄 (계좌 이름 · 상품 수 · 합계)
+      tb.append(h("tr", { class: "iv-grp" }, h("td", { colspan: "8" }, h("b", { text: g.key }), h("small", { class: "muted", text: ` · ${g.n}개 상품 · ${won(g.value)}` }))));
+      shown.filter((x) => acctKey(x) === g.key).map((x, i) => [x, i]).sort((a, b) => cashLast(a[0]) - cashLast(b[0]) || a[1] - b[1]).forEach(([x]) => {
       const r = retOf(x), w = cls.total && x.value > 0 ? (x.value / cls.total) * 100 : 0;
       tb.append(h("tr", { class: x.value > 0 ? "" : "iv-dim" },
         h("td", null, h("b", { text: x.name })),
@@ -310,6 +314,7 @@ window.Pension = (() => {
         h("td", { class: "num" }, x.symbol && App.openChart
           ? h("button", { class: "tool-btn", type: "button", title: `${x.name} 가격 그래프`, text: "📈", onclick: () => App.openChart({ symbol: x.symbol, name: x.name, currency: "KRW", avg_price: null }) })
           : h("span", { class: "muted", title: "펀드는 시세 그래프가 없습니다", text: "—" }))));
+      });
     });
     el.append(h("div", { class: "iv-box" },
       h("div", { class: "iv-box-head" }, h("h3", { text: filter ? `상품별 현황 · ${filter}` : "상품별 현황" }),
@@ -572,7 +577,13 @@ window.Pension = (() => {
       }
       if (addP && addP.length) {
         const cur = read(), names = new Set(addP.map((x) => x.name));
-        save({ ...cur, products: cur.products.filter((x) => !names.has(x.name)).concat(addP.map((x) => ({ principal: x.value, ...x }))) });
+        let list = cur.products.filter((x) => !names.has(x.name));
+        addP.forEach((a) => { // 같은 계좌(계좌 종류 + 증권사)의 마지막 상품 바로 뒤에 넣기
+          const item = { principal: a.value, ...a }, k = acctKey(item);
+          const last = list.map((x) => acctKey(x)).lastIndexOf(k);
+          list = last < 0 ? list.concat(item) : [...list.slice(0, last + 1), item, ...list.slice(last + 1)];
+        });
+        save({ ...cur, products: list });
       }
       if (paidIn) { const cur = read(); save({ ...cur, paid: { ...(cur.paid || {}), ...paidIn } }); }
       if (mons) mons.forEach((x) => setSt("pm:" + x.month, { value: x.value, return_pct: x.return_pct ?? null }));

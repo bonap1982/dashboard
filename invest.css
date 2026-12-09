@@ -357,6 +357,8 @@
 .re-calc td:last-child { white-space: normal; }
 /* 접히는 상자 제목 줄 (거주 이력) */
 .re-fold { width: 100%; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; margin: 0; }
+/* 퇴직연금 상품 표의 계좌 구분 줄 */
+.iv-table tr.iv-grp td { background: var(--soft, rgba(30, 58, 138, 0.06)); padding-top: 8px; padding-bottom: 8px; }
 .link-btn { background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; font: inherit; text-decoration: underline dotted; }
 .link-btn:hover { color: var(--accent, #1e3a8a); }
 .iv-zone-tag.realestate { background: #e8f5ee; color: #1f7a4d; }
