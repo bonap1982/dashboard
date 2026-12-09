@@ -371,7 +371,7 @@ window.Pension = (() => {
   //   '#' 뒤 내용은 서버로 전송되지 않음. 확인을 받은 뒤 저장하고 주소창에서 지움
   // ─────────────────────────────────────────────────────────────
   function importFromHash() {
-    const m = location.hash.match(/^#pension=([A-Za-z0-9_-]+)$/);
+    const m = location.hash.match(/^#pension=([A-Za-z0-9_-]+)/); // 끝에 붙은 다른 글자는 무시
     if (!m) return;
     history.replaceState(null, "", location.pathname + location.search); // 주소창에서 데이터 지우기
     try {
@@ -387,7 +387,9 @@ window.Pension = (() => {
       Store.set("invest.zone", "pension");
       setTimeout(() => App.toast(`퇴직연금 상품 ${src.products.length}개 저장됨`), 300);
     } catch (e) {
-      setTimeout(() => App.toast("링크의 퇴직연금 내용을 읽지 못했습니다: " + e.message), 300);
+      // 링크가 잘렸을 때 눈에 띄게 알림 (작은 알림은 놓치기 쉬움)
+      setTimeout(() => window.alert("퇴직연금 넣기 링크를 읽지 못했습니다. 링크가 중간에 잘렸을 수 있으니 링크 전체를 주소창에 붙여넣어 다시 열어 주세요.
+(" + e.message + ")"), 300);
     }
   }
   // 화면을 그리기 전에 먼저 처리 (invest.js보다 먼저 등록됨)
