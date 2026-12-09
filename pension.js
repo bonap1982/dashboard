@@ -27,17 +27,17 @@ window.Pension = (() => {
   };
   const ACCOUNTS = ["DC", "IRP", "변액연금", "연금저축", "기타"];
 
-  // ── 저장소 읽기·쓰기 (주식 규칙과 같은 묶음 안의 pension 항목) ──
+  // ── 저장소 읽기·쓰기: 퇴직연금은 주식 규칙과 따로 저장("invest.pension") ──
+  //   (예전에는 주식 규칙 묶음 안에 있었음 → 퇴직연금을 고치다 주식 목록을 덮어쓰는 일이 없게 분리)
   const rulesRow = () => (Store.get("invest.rules", []) || []).find((x) => x.id === "rules");
+  const ownRow = () => (Store.get("invest.pension", []) || []).find((x) => x.id === "pension");
   function read() {
-    const r = rulesRow();
-    const p = (r && r.data && r.data.pension) || {};
+    const own = ownRow(), r = rulesRow();
+    const p = (own && own.data) || (r && r.data && r.data.pension) || {}; // 새 칸이 없으면 예전 위치에서 읽음
     return { ...DEFAULT, ...p, rebalance: { ...DEFAULT.rebalance, ...(p.rebalance || {}) }, kpi: { ...DEFAULT.kpi, ...(p.kpi || {}) } };
   }
   function save(p) {
-    const r = rulesRow();
-    const data = (r && r.data) || { holdings: [] };
-    Store.set("invest.rules", [{ id: "rules", data: { ...data, pension: p } }]);
+    Store.set("invest.pension", [{ id: "pension", data: p }]);
   }
   // 월별 기록·점검 완료일은 상태 저장소("invest.state")에: { id: "pm:2026-10", value, return_pct } / { id: "review:p-quarter", date }
   const stateList = () => Store.get("invest.state", []) || [];
@@ -370,36 +370,48 @@ window.Pension = (() => {
   // 5. 링크로 한 번에 넣기: invest.html#pension=<base64url(JSON)>
   //   '#' 뒤 내용은 서버로 전송되지 않음. 확인을 받은 뒤 저장하고 주소창에서 지움
   // ─────────────────────────────────────────────────────────────
+  function decode(code) {
+    const b64 = code.replace(/-/g, "+").replace(/_/g, "/");
+    const bytes = Uint8Array.from(atob(b64 + "===".slice((b64.length + 3) % 4)), (c) => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
   function importFromHash() {
-    const m = location.hash.match(/^#pension=([A-Za-z0-9_-]+)/); // 끝에 붙은 다른 글자는 무시
+    const m = location.hash.match(/^#(pension|setup)=([A-Za-z0-9_-]+)/); // 끝에 붙은 다른 글자는 무시
     if (!m) return;
     history.replaceState(null, "", location.pathname + location.search); // 주소창에서 데이터 지우기
     try {
-      const b64 = m[1].replace(/-/g, "+").replace(/_/g, "/");
-      const bytes = Uint8Array.from(atob(b64 + "===".slice((b64.length + 3) % 4)), (c) => c.charCodeAt(0));
-      const src = JSON.parse(new TextDecoder().decode(bytes));
-      if (!Array.isArray(src.products) || !src.products.length) throw new Error("상품 목록이 없습니다");
-      const cur = read();
-      const msg = `퇴직연금 상품 ${src.products.length}개${src.as_of ? ` (${src.as_of} 기준)` : ""}를 넣을까요?` +
-        (cur.products.length ? `\n\n지금 저장된 상품 ${cur.products.length}개는 이 내용으로 바뀝니다. (목표 비중·한도 설정은 그대로)` : "");
-      if (!window.confirm(msg)) return;
-      save({ ...cur, as_of: src.as_of || cur.as_of, products: src.products, ...(src.kpi ? { kpi: { ...cur.kpi, ...src.kpi } } : {}) });
-      Store.set("invest.zone", "pension");
-      setTimeout(() => App.toast(`퇴직연금 상품 ${src.products.length}개 저장됨`), 300);
+      const src = decode(m[2]);
+      const pen = m[1] === "setup" ? src.pension : src;
+      const stock = m[1] === "setup" ? src.stock : null;
+      if (pen && (!Array.isArray(pen.products) || !pen.products.length)) throw new Error("퇴직연금 상품 목록이 없습니다");
+      if (stock && (!Array.isArray(stock.holdings) || !stock.holdings.length)) throw new Error("주식 보유 종목이 없습니다");
+      const lines = [];
+      if (stock) lines.push(`· 주식 보유 종목 ${stock.holdings.length}개: ${stock.holdings.map((x) => x.name).join(", ")}`);
+      if (pen) lines.push(`· 퇴직연금 상품 ${pen.products.length}개${pen.as_of ? ` (${pen.as_of} 기준)` : ""}`);
+      if (!window.confirm("아래 내용으로 다시 설정할까요?\n\n" + lines.join("\n") + "\n\n지금 저장된 같은 항목은 이 내용으로 바뀝니다.")) return;
+      if (stock) {
+        const r = rulesRow();
+        const data = { ...((r && r.data) || {}) };
+        delete data.pension; // 예전 위치의 퇴직연금은 정리 (새 칸으로 옮김)
+        Store.set("invest.rules", [{ id: "rules", data: { ...data, ...stock } }]);
+      }
+      if (pen) {
+        const cur = read();
+        save({ ...cur, as_of: pen.as_of || cur.as_of, products: pen.products, ...(pen.kpi ? { kpi: { ...cur.kpi, ...pen.kpi } } : {}) });
+      }
+      Store.set("invest.zone", stock ? "total" : "pension");
+      setTimeout(() => App.toast("다시 설정했습니다"), 300);
     } catch (e) {
       // 링크가 잘렸을 때 눈에 띄게 알림 (작은 알림은 놓치기 쉬움)
-      setTimeout(() => window.alert("퇴직연금 넣기 링크를 읽지 못했습니다. 링크가 중간에 잘렸을 수 있으니 링크 전체를 주소창에 붙여넣어 다시 열어 주세요.
-(" + e.message + ")"), 300);
+      setTimeout(() => window.alert("설정 링크를 읽지 못했습니다. 링크가 중간에 잘렸을 수 있으니 링크 전체를 주소창에 붙여넣어 다시 열어 주세요.\n(" + e.message + ")"), 300);
     }
   }
   // 화면을 그리기 전에 먼저 처리 (invest.js보다 먼저 등록됨)
   window.addEventListener("DOMContentLoaded", importFromHash);
   window.addEventListener("hashchange", () => {
-    if (!/^#pension=/.test(location.hash)) return;
+    if (!/^#(pension|setup)=/.test(location.hash)) return;
     importFromHash();
-    App.emit("pension-updated");
-    const tab = document.querySelector('.iv-tab[data-zone="pension"]');
-    if (tab) tab.click();
+    setTimeout(() => location.reload(), 600); // 주식 종목이 바뀌었을 수 있으니 시세부터 새로 받기
   });
 
   return { evaluate, render, openSettings, donut, read };

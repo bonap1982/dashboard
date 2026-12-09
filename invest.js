@@ -850,7 +850,7 @@
     showZone(zoneOf());
     App.on("pension-updated", () => renderAll()); // 퇴직연금 설정·기록이 바뀌면 다시 그림
     // 같은 PC의 다른 탭(대시보드 포트폴리오)에서 보유 종목을 고치면 바로 반영
-    window.addEventListener("storage", (e) => { if (e.key && e.key.endsWith("invest.rules")) refresh(); });
+    window.addEventListener("storage", (e) => { if (e.key && (e.key.endsWith("invest.rules") || e.key.endsWith("invest.pension"))) refresh(); });
     App.on("resume", () => refresh());
     App.on("sync-updated", () => renderAll()); // 다른 기기에서 바뀐 규칙·기록 반영
     renderAll();
