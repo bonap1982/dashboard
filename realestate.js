@@ -229,7 +229,7 @@ window.RealEstate = (() => {
   const nameCell = (x) => [h("td", null, h("b", { text: label(x) }), subOf(x) ? [h("br"), h("small", { class: "muted", text: subOf(x) })] : null),
     h("td", { class: "num", text: areaTxt(x) }), h("td", { class: "num", text: pyTxt(x) })];
   // 투자 / 거주 표: 두 표의 칸 순서·너비를 똑같이 맞춤
-  const COLS = [22, 7, 6, 9, 9, 8, 11, 9, 13, 6]; // 칸 너비(%)
+  const COLS = [18, 8, 5, 11, 9, 6, 11, 9, 17, 6]; // 칸 너비(%): 단지·면적·평형·시세·매입가·대출·보증금·월세·순이익·확인 (합 100)
   const sm = (text, cls = "muted") => h("small", { class: cls, text });
   const cell = (main, sub, cls = "") => h("td", { class: "num " + cls }, main == null ? h("span", { class: "muted", text: "—" }) : typeof main === "string" ? h("span", { text: main }) : main, sub ? [h("br"), typeof sub === "string" ? sm(sub) : sub] : null);
   function table(title, g, isInv) {
