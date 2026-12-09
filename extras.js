@@ -118,7 +118,10 @@
     const bar = $("#quickLinks");
     if (!bar) return;
     bar.innerHTML = "";
-    links().forEach((l) => {
+    const ls = links().slice();
+    // '투자' 아이콘은 항상 표시 (동기화 중 저장 목록에서 빠져도 보이게)
+    if (!ls.some((l) => /(^|\/)invest\.html$/.test(l.url || ""))) ls.push({ id: "invest", name: "투자", url: "invest.html" });
+    ls.forEach((l) => {
       // http(s) 주소만 허용 (위험한 주소 차단). 같은 사이트의 페이지(예: invest.html)는 이 사이트 주소로 바꿔서 허용
       const href = App.safeUrl(l.url) || (/^[\w-]+\.html$/.test(l.url) ? new URL(l.url, location.href).href : null);
       if (!href) return;
