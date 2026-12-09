@@ -486,6 +486,7 @@
   // ── 종목 그래프 (이름을 누르면 열림) ──
   //   기간 버튼: 1일(5분봉) · 1개월 · 3개월 · 6개월 · 1년 · 5년, 평단선·손절선을 함께 표시
   const RANGES = [["1d", "5m", "1일"], ["1mo", "1d", "1개월"], ["3mo", "1d", "3개월"], ["6mo", "1d", "6개월"], ["1y", "1d", "1년"], ["5y", "1wk", "5년"]];
+  App.openChart = (x) => openChart(x); // 퇴직연금 탭(pension.js)에서도 같은 그래프 창을 씀
   async function openChart(x) {
     const box = h("div", { class: "iv-chart" });
     const tabs = h("div", { class: "iv-ranges", role: "tablist" });

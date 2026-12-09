@@ -231,14 +231,18 @@ window.Pension = (() => {
             : h("small", { class: "muted", text: x.symbol ? "시세 받는 중" : `${p.as_of ? p.as_of.slice(5).replace("-", "/") + " " : ""}기준 값` })),
         h("td", { class: "num", text: x.principal > 0 ? won(x.principal) : "—" }),
         h("td", { class: "num" }, h("b", { class: updown(r), text: pct(r) })),
-        h("td", { class: "num", text: x.value > 0 ? fmtNum(w, 1) + "%" : "—" })));
+        h("td", { class: "num", text: x.value > 0 ? fmtNum(w, 1) + "%" : "—" }),
+        // 그래프: 시세 코드가 있는 ETF만 (주식 탭과 같은 그래프 창)
+        h("td", { class: "num" }, x.symbol && App.openChart
+          ? h("button", { class: "tool-btn", type: "button", title: `${x.name} 가격 그래프`, text: "📈", onclick: () => App.openChart({ symbol: x.symbol, name: x.name, currency: "KRW", avg_price: null }) })
+          : h("span", { class: "muted", title: "펀드는 시세 그래프가 없습니다", text: "—" }))));
     });
     el.append(h("div", { class: "iv-box" },
       h("div", { class: "iv-box-head" }, h("h3", { text: "상품별 현황" }),
         h("small", { class: "muted", text: "ETF = 기준일 금액 × 시세 변화(그 뒤 매매는 미반영), 펀드 = 기준일 값" }),
         h("button", { class: "tool-btn", type: "button", text: "✎ 금액 고치기", onclick: openSettings })),
       h("div", { class: "iv-scroll" }, h("table", { class: "iv-table" },
-        h("thead", null, h("tr", null, ["상품", "자산군", "평가금액", "투자원금", "수익률", "비중"].map((t, i) => h("th", { class: i > 1 ? "num" : "", text: t })))), tb))));
+        h("thead", null, h("tr", null, ["상품", "자산군", "평가금액", "투자원금", "수익률", "비중", "그래프"].map((t, i) => h("th", { class: i > 1 ? "num" : "", text: t })))), tb))));
 
     // ④ 자산군 비중 + 리밸런싱
     const rb = h("div", { class: "iv-box" },
