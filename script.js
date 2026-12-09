@@ -448,27 +448,13 @@ const App = (() => {
       h("button", { class: "btn", type: "button", text: "배치 기본값으로", onclick: () => { Store.remove("layout"); applyLayout(); drawList(); } })));
 
     // 백업 / 복원
-    const fileInput = h("input", { type: "file", accept: "application/json,.json", class: "hidden" });
-    fileInput.addEventListener("change", async () => {
-      const f = fileInput.files[0];
-      if (!f) return;
-      try {
-        const obj = JSON.parse(await f.text());
-        if (!ask("백업 파일의 내용으로 현재 데이터를 덮어씁니다. 계속할까요?")) return;
-        Store.importData(obj);
-        toast("복원했습니다. 화면을 새로 고칩니다.");
-        setTimeout(() => location.reload(), 800);
-      } catch (err) {
-        toast("복원 실패: " + err.message);
-      }
-    });
     wrap.append(h("div", { class: "set-section" },
       h("h4", { text: "데이터 백업 · 복원" }),
-      h("p", { class: "muted small", text: "할 일·일정·운동·영어 기록은 이 기기의 브라우저에만 저장됩니다. 다른 기기로 옮기거나 보관하려면 백업 파일을 내려받으세요." }),
+      h("p", { class: "muted small", text: "할 일·링크·투자 현황(주식·퇴직연금·부동산·거래 기록) 등 모든 기록을 파일 하나로 내 PC에 저장합니다. 동기화 서버와 별개인 보관용이니 한 달에 한 번쯤 내려받아 두세요. (동기화 비밀번호는 파일에 넣지 않습니다)" }),
+      h("p", { class: "small", text: lastBackupText() }),
       h("div", { class: "btn-row" },
         h("button", { class: "btn primary", type: "button", text: "백업 파일 내려받기", onclick: downloadBackup }),
-        h("button", { class: "btn", type: "button", text: "백업 파일로 복원", onclick: () => fileInput.click() }),
-        fileInput)));
+        h("button", { class: "btn", type: "button", text: "백업 파일로 복원", onclick: restoreBackup }))));
 
     // 다른 파일이 추가한 설정 항목 (예: doodle.js의 기념일 로고)
     (App.settingsExtras || []).forEach((make) => { try { wrap.append(make()); } catch (e) { console.error(e); } });
@@ -502,8 +488,31 @@ const App = (() => {
     document.body.append(a);
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    Store.set("backup.last", Date.now()); // 마지막 백업 시각 (이 기기)
     toast("백업 파일을 내려받았습니다");
   }
+  // 백업 파일로 복원: 파일 고르기 → 확인 → 덮어쓰기 → 새로 고침 (동기화가 켜져 있으면 다른 기기에도 전해짐)
+  function restoreBackup() {
+    const input = h("input", { type: "file", accept: "application/json,.json", class: "hidden" });
+    input.addEventListener("change", async () => {
+      const f = input.files[0];
+      input.remove();
+      if (!f) return;
+      try {
+        const obj = JSON.parse(await f.text());
+        const when = obj.exportedAt ? new Date(obj.exportedAt).toLocaleString("ko-KR") : "날짜 모름";
+        if (!ask(`백업 파일(${when})의 내용으로 지금 데이터를 덮어씁니다.\n동기화가 켜져 있으면 다른 기기에도 이 내용이 전해집니다. 계속할까요?`)) return;
+        Store.importData(obj);
+        toast("복원했습니다. 화면을 새로 고칩니다.");
+        setTimeout(() => location.reload(), 800);
+      } catch (err) {
+        toast("복원 실패: " + err.message);
+      }
+    });
+    document.body.append(input);
+    input.click();
+  }
+  const lastBackupText = () => { const t = Store.get("backup.last", 0); return t ? `마지막 백업: ${fmtDateTime(t)} (이 기기)` : "이 기기에서 아직 백업한 적이 없습니다."; };
 
   // ─────────────────────────────────────────────────────────────
   // 시작
@@ -579,7 +588,7 @@ const App = (() => {
     parts, today, keyOf, addDays, diffDays, weekday, weekStart, addMonths, isoWeek,
     fmtDate, fmtTime, fmtDateTime, relTime, WEEK_KO,
     on, emit, fetchRelay, fetchWithTimeout, isLocalHost, serverUrl,
-    openModal, closeModal, toast, ask, register,
+    openModal, closeModal, toast, ask, register, downloadBackup, restoreBackup, lastBackupText,
     getDdays: null, // extras.js가 채움
   };
 })();

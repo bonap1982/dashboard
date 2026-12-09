@@ -481,6 +481,16 @@
         + (real < 0 && unreal > 0 ? `올해 확정 손실 ${won(-real)}이 있어 그만큼 이익을 더 실현해도 세금이 늘지 않습니다. ` : "")
         + "참고용 추정입니다. 실제 세금은 매수일·매도일 환율로 각각 원화 환산하고 수수료를 빼서 계산합니다. 국내 상장주식(소액주주)은 양도세가 없습니다." }));
   }
+  // 💾 백업: 메인 대시보드와 같은 백업 파일 (주식·퇴직연금·부동산·거래 기록 + 할 일·링크 등 전부)
+  function openBackup() {
+    App.openModal("💾 백업 · 복원", h("div", null,
+      h("p", { class: "small", text: "주식·퇴직연금·부동산·거래 기록과 대시보드의 할 일·링크 등 모든 기록을 파일 하나로 내 PC에 저장합니다. 동기화 서버와 별개인 보관용이니 한 달에 한 번쯤 내려받아 두세요." }),
+      h("p", { class: "small muted", text: App.lastBackupText() }),
+      h("div", { class: "iv-actions" },
+        h("button", { class: "btn primary", type: "button", text: "백업 파일 내려받기", onclick: () => { App.downloadBackup(); App.closeModal(); } }),
+        h("button", { class: "btn", type: "button", text: "백업 파일로 복원", onclick: App.restoreBackup })),
+      h("p", { class: "small muted", text: "복원하면 지금 데이터가 파일 내용으로 바뀌고, 동기화가 켜져 있으면 다른 기기에도 전해집니다. 동기화 비밀번호는 파일에 넣지 않습니다." })), { noFocus: true });
+  }
   let tradeOpen = false;
   function tradeBox() {
     const list = tradeList(), last = list.reduce((a, t) => (!a || t.at > a.at ? t : a), null);
@@ -1034,6 +1044,7 @@
 
   window.addEventListener("DOMContentLoaded", () => {
     $("#ivRefresh").addEventListener("click", () => refresh(true));
+    $("#ivBackup").addEventListener("click", openBackup);
     $("#ivRulesBtn").addEventListener("click", () => (zoneOf() === "pension" ? Pension.openSettings() : zoneOf() === "realestate" ? RealEstate.openSettings() : openRules()));
     $$(".iv-tab").forEach((b) => b.addEventListener("click", () => showZone(b.dataset.zone)));
     showZone(zoneOf());
