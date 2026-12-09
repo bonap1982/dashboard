@@ -105,15 +105,18 @@
     const r = rules();
     const syms = r.holdings.map((x) => x.symbol);
     const fxSym = (r.account.fx && r.account.fx.symbol) || "KRW=X";
-    const key = [...syms, fxSym].join(",");
+    // 지난 달 주식 값 추정용: 지금은 없지만 최근 6개월 안에 거래한 종목
+    const since = keyOf(new Date(Date.now() - 200 * 864e5));
+    const gone = [...new Set(trades().filter((t) => t && t.v === 2 && t.date >= since).map((t) => t.symbol))].filter((x) => !syms.includes(x));
+    const key = [...syms, ...gone.map((x) => "~" + x), fxSym].join(",");
     const cache = Store.get("cache.invest.prices", null);
     // 장이 열려 있으면 1분, 닫혀 있으면 규칙의 캐시 시간(기본 5분)
     const ttl = (cache && cache.active ? 1 : r.price_cache_minutes) * 60000;
     const fresh = cache && cache.key === key && Date.now() - cache.at < ttl;
-    if (!force && fresh) { market = { data: cache.data, fx: cache.fx, at: cache.at, err: "", active: cache.active }; return; }
+    if (!force && fresh) { market = { data: cache.data, fx: cache.fx, fxCloses: cache.fxCloses || [], hist: cache.hist || {}, at: cache.at, err: "", active: cache.active }; return; }
     if (!syms.length) { market = { data: {}, fx: null, at: 0, err: "" }; return; }
     try {
-      const ask = [...new Set([...syms.flatMap(candidates), fxSym])];
+      const ask = [...new Set([...syms.flatMap(candidates), ...gone, fxSym])];
       const raw = {};
       for (let i = 0; i < ask.length; i += 20) { // 한 번에 20개씩
         const url = "https://query1.finance.yahoo.com/v7/finance/spark?symbols=" + ask.slice(i, i + 20).map(encodeURIComponent).join(",") + "&range=6mo&interval=1d";
@@ -130,12 +133,14 @@
       });
       Store.set("cache.invest.resolved", resolved);
       const fx = raw[fxSym] ? raw[fxSym].price : null;
+      const fxCloses = raw[fxSym] ? raw[fxSym].closes : [];
+      const hist = Object.fromEntries(gone.filter((g) => raw[g]).map((g) => [g, raw[g].closes])); // 전량 매도 종목의 종가 이력
       const active = syms.some((s) => data[s] && data[s].active);
-      market = { data, fx, at: Date.now(), err: "", active };
-      Store.set("cache.invest.prices", { key, at: market.at, data, fx, active });
+      market = { data, fx, fxCloses, hist, at: Date.now(), err: "", active };
+      Store.set("cache.invest.prices", { key, at: market.at, data, fx, fxCloses, hist, active });
     } catch (e) {
       // 통째로 실패: 마지막으로 받은 값이 있으면 그걸 쓰고 '갱신 실패' 표시
-      market = cache ? { data: cache.data, fx: cache.fx, at: cache.at, err: e.message || "연결 오류" } : { data: {}, fx: null, at: 0, err: e.message || "연결 오류" };
+      market = cache ? { data: cache.data, fx: cache.fx, fxCloses: cache.fxCloses || [], hist: cache.hist || {}, at: cache.at, err: e.message || "연결 오류" } : { data: {}, fx: null, fxCloses: [], hist: {}, at: 0, err: e.message || "연결 오류" };
     }
   }
 
@@ -580,6 +585,30 @@
     if (old && Date.now() - (old.at || 0) < 3 * 36e5) return;
     setSt(id, { stock: Math.round(sv), pension: Math.round(pv), re: Math.round(rv), at: Date.now() });
   }
+  // 지난 달 말 주식 평가금액 추정: 지금 수량에서 그 뒤 거래를 되돌린 수량 × 그달 마지막 거래일 종가 (달러는 그날 환율)
+  //   종가 이력(최근 6개월)이 없으면 null
+  function stockAtMonthEnd(month) {
+    if (!market.at) return null;
+    const end = keyOf(new Date(+month.slice(0, 4), +month.slice(5, 7), 0)); // 그달 말일
+    const lastOn = (rows) => { const r = (rows || []).filter((x) => x.date <= end); return r.length ? r[r.length - 1] : null; };
+    const fxRow = lastOn(market.fxCloses);
+    const tl = trades().filter((t) => t && t.v === 2 && t.date > end);
+    const pos = new Map();
+    E.r.holdings.forEach((x) => pos.set(x.symbol, { qty: x.qty, currency: x.currency, rows: market.data[x.symbol] && market.data[x.symbol].closes }));
+    tl.forEach((t) => {
+      if (!pos.has(t.symbol)) pos.set(t.symbol, { qty: 0, currency: t.currency, rows: market.hist && market.hist[t.symbol] });
+      pos.get(t.symbol).qty += t.side === "buy" ? -t.qty : t.qty; // 그 뒤에 산 건 빼고, 판 건 되돌림
+    });
+    let sum = 0;
+    for (const [, x] of pos) {
+      if (x.qty <= 1e-9) continue;
+      const c = lastOn(x.rows);
+      if (!c || (c.date.slice(0, 7) !== month && c.date < end.slice(0, 8) + "01")) return null; // 그달 종가 없음 (6개월보다 오래됨)
+      if (x.currency === "USD" && !fxRow) return null;
+      sum += x.qty * c.close * (x.currency === "USD" ? fxRow.close : 1);
+    }
+    return sum;
+  }
   function totalMonths(hasS, hasP, hasR) {
     const all = stateList(), by = {};
     const get = (m) => (by[m] = by[m] || { month: m });
@@ -590,17 +619,19 @@
       if (k[1] === "tm") r.tm = x; else if (k[1] === "pm") r.pm = x.value; else r.rm = x.equity;
     });
     return Object.values(by).sort((a, b) => (a.month < b.month ? -1 : 1)).map((r) => {
-      const stock = r.tm ? r.tm.stock : null, pension = r.tm ? r.tm.pension : r.pm ?? null, re = r.tm ? r.tm.re : r.rm ?? null;
+      const est = !r.tm && hasS ? stockAtMonthEnd(r.month) : null;
+      const stock = r.tm ? r.tm.stock : est, pension = r.tm ? r.tm.pension : r.pm ?? null, re = r.tm ? r.tm.re : r.rm ?? null;
       const parts = [hasS ? stock : 0, hasP ? pension : 0, hasR ? re : 0];
-      return { month: r.month, stock, pension, re, auto: !!r.tm, full: parts.every((v) => v != null), value: parts.reduce((a, v) => a + (v || 0), 0) };
+      return { month: r.month, stock, pension, re, auto: !!r.tm, est: est != null, full: parts.every((v) => v != null), value: parts.reduce((a, v) => a + (v || 0), 0) };
     });
   }
   function totalMonthBox(hasS, hasP, hasR) {
     const rows = totalMonths(hasS, hasP, hasR), cur = todayKey().slice(0, 7);
     const box = h("div", { class: "iv-box" }, h("div", { class: "iv-box-head" }, h("h3", { text: "전체 자산 월별 추이" }),
-      h("small", { class: "muted", text: "이번 달부터 화면을 열 때 자동 기록 · 지난 달은 퇴직연금·부동산 월별 기록으로 채움" })));
+      h("small", { class: "muted", text: "이번 달부터 화면을 열 때 자동 기록 · 지난 달은 퇴직연금·부동산 월별 기록, 주식은 그달 말 종가로 추정" })));
     if (!rows.length) { box.append(h("p", { class: "muted small", text: "아직 기록이 없습니다. 시세를 다 불러오면 이번 달 값이 자동으로 남습니다." })); return box; }
     const full = rows.filter((r) => r.full);
+    const estNote = rows.some((r) => r.est) ? h("p", { class: "small muted", text: "주식 '추정' = 지금 보유 수량에서 그 뒤의 매수/매도 기록을 되돌린 수량 × 그달 마지막 거래일 종가(미국 주식은 그날 환율). 기록하지 않은 거래는 반영되지 않고, 6개월보다 오래된 달은 시세가 없어 '—'입니다." }) : null;
     if (full.length >= 2) box.append(Pension.monthChart(full.map((r) => ({ month: r.month, value: r.value }))));
     else box.append(h("p", { class: "muted small", text: "그래프는 세 구역 값이 모두 있는 달이 두 달 이상 쌓이면 보여 줍니다." }));
     const cell = (v, on) => h("td", { class: "num" }, !on ? h("span", { class: "muted", text: "" }) : v == null ? h("span", { class: "muted", text: "—" }) : h("span", { text: won(v) }));
@@ -610,10 +641,10 @@
         const prev = rows[rows.indexOf(r) - 1], d = prev && prev.full && r.full ? r.value - prev.value : null;
         return h("tr", null,
           h("td", null, h("b", { text: r.month }), r.month === cur ? h("small", { class: "muted", text: " (진행 중)" }) : null),
-          cell(r.stock, hasS), cell(r.pension, hasP), cell(r.re, hasR),
+          r.est ? h("td", { class: "num" }, h("span", { text: won(r.stock) }), h("small", { class: "muted", text: " 추정" })) : cell(r.stock, hasS), cell(r.pension, hasP), cell(r.re, hasR),
           h("td", { class: "num" }, h("b", { text: won(r.value) }), r.full ? null : h("small", { class: "muted", text: " 일부" })),
           h("td", { class: "num" }, h("span", { class: updown(d), text: d == null ? "—" : `${d >= 0 ? "+" : ""}${won(d)}` })));
-      })))));
+      })))), estNote);
     return box;
   }
 
