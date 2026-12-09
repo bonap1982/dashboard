@@ -400,7 +400,7 @@
     el.append(h("div", { class: "iv-cards" },
       card("총 투자자산", won(total), `주식 ${total ? fmtNum((sVal / total) * 100, 0) : 0}% · 퇴직연금 ${total ? fmtNum((pVal / total) * 100, 0) : 0}%`),
       zcard("주식", sVal, sPl, sPrin, sV, sW),
-      zcard(`퇴직연금${P.p.as_of ? ` (${P.p.as_of} 기준)` : ""}`, pVal, pPl, P.cls.principal, P.nV, P.nW),
+      zcard(`퇴직연금${P.liveCount ? " (실시간 추정)" : P.p.as_of ? ` (${P.p.as_of} 기준)` : ""}`, pVal, pPl, P.cls.principal, P.nV, P.nW),
       P.kpi ? card(`퇴직연금 목표${P.kpi.age ? ` (${P.kpi.age}세)` : ""}`, `${fmtNum(P.kpi.pct, 1)}%`, `${won(pVal)} / ${won(P.kpi.goal)}`)
         : card("총 손익", `${sPl + pPl >= 0 ? "+" : ""}${won(sPl + pPl)}`, "주식 + 퇴직연금", null, updown(sPl + pPl))));
     // 두 구역의 할 일을 합친 목록 (구역 표시, 누르면 그 탭으로)
@@ -834,7 +834,7 @@
   async function refresh(force) {
     const btn = $("#ivRefresh");
     btn.disabled = true;
-    await loadPrices(force);
+    await Promise.all([loadPrices(force), Pension.loadPx(force)]);
     renderAll();
     if (E.r.holdings.length) loadPicks(force).then(renderPicks);
     btn.disabled = false;

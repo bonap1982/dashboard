@@ -58,11 +58,54 @@ window.Pension = (() => {
   const retOf = (x) => (x.principal > 0 && x.value > 0 ? (x.value / x.principal - 1) * 100 : x.return_pct ?? null);
 
   // ─────────────────────────────────────────────────────────────
+  // 0. 실시간 시세 (ETF만): 기준일 종가와 현재가를 받아 둠 (이 기기에만 5분 캐시)
+  //   평가금액 = 기준일 금액 × (현재가 ÷ 기준일 종가) → 기준일 이후 사고판 것은 반영 안 됨(추정)
+  // ─────────────────────────────────────────────────────────────
+  const PX_KEY = "cache.pension.px";
+  let pxLoading = false;
+  const pxCache = () => Store.get(PX_KEY, null);
+  const dayKST = (t) => new Date((t + 9 * 3600) * 1000).toISOString().slice(0, 10); // 초 → 한국 날짜
+  async function loadPx(force) {
+    const p = read();
+    const syms = [...new Set(p.products.filter((x) => x.symbol).map((x) => x.symbol))];
+    if (!syms.length || pxLoading || !p.as_of) return;
+    const c = pxCache();
+    if (!force && c && c.asof === p.as_of && Date.now() - c.at < 5 * 60e3 && syms.every((x) => c.data[x])) return;
+    pxLoading = true;
+    try {
+      const data = {};
+      for (let i = 0; i < syms.length; i += 20) {
+        const url = "https://query1.finance.yahoo.com/v7/finance/spark?symbols=" + syms.slice(i, i + 20).map(encodeURIComponent).join(",") + "&range=1y&interval=1d";
+        const { text } = await App.fetchRelay(url);
+        ((JSON.parse(text).spark || {}).result || []).forEach((r) => {
+          const x = r.response && r.response[0];
+          if (!x || !x.timestamp) return;
+          const cl = ((x.indicators || {}).quote || [{}])[0].close || [];
+          const rows = x.timestamp.map((t, k) => [dayKST(t), cl[k]]).filter((v) => v[1] > 0);
+          const before = rows.filter((v) => v[0] <= p.as_of);
+          const m = x.meta || {};
+          data[r.symbol] = { base: before.length ? before[before.length - 1][1] : null, baseDay: before.length ? before[before.length - 1][0] : null,
+            last: m.regularMarketPrice || (rows.length ? rows[rows.length - 1][1] : null), time: m.regularMarketTime ? m.regularMarketTime * 1000 : null };
+        });
+      }
+      Store.set(PX_KEY, { at: Date.now(), asof: p.as_of, data });
+      App.emit("pension-updated");
+    } catch (e) { console.warn("퇴직연금 시세 실패", e); } finally { pxLoading = false; }
+  }
+
+  // ─────────────────────────────────────────────────────────────
   // 1. 판정
   // ─────────────────────────────────────────────────────────────
   function evaluate() {
     const p = read();
-    const prods = (p.products || []).filter((x) => x && x.name);
+    const c = pxCache(), px = c && c.asof === p.as_of ? c.data : {};
+    const prods = (p.products || []).filter((x) => x && x.name).map((x) => {
+      const q = x.symbol && px[x.symbol];
+      if (q && q.base > 0 && q.last > 0) return { ...x, base_value: x.value, value: (x.value * q.last) / q.base, live: { chg: (q.last / q.base - 1) * 100, time: q.time } };
+      return { ...x, base_value: x.value, live: null };
+    });
+    const liveCount = prods.filter((x) => x.live).length;
+    const pxTime = prods.reduce((a, x) => (x.live && x.live.time > a ? x.live.time : a), 0);
     const cls = L.pensionClasses(prods, p.asset_classes);
     const reb = L.rebalance(cls.rows.filter((r) => r.value > 0 || (p.targets && p.targets[r.cls] > 0)), p.targets, cls.total, p.rebalance.warn_pp, p.rebalance.violate_pp);
     const risk = L.riskByAccount(prods, p.risk_classes, p.risk_limit_pct, p.risk_accounts);
@@ -78,7 +121,7 @@ window.Pension = (() => {
     reviews.filter((x) => x.s.overdue).forEach((x) => alerts.push({ lv: "warn", title: "정기 점검", tag: x.s.label, action: x.c.title }));
     const rank = { violate: 2, warn: 1, ok: 0 };
     alerts.sort((a, b) => rank[b.lv] - rank[a.lv]);
-    return { p, prods, cls, reb, risk, reviews, kpi, alerts, nV: alerts.filter((a) => a.lv === "violate").length, nW: alerts.filter((a) => a.lv === "warn").length };
+    return { p, prods, liveCount, pxTime, cls, reb, risk, reviews, kpi, alerts, nV: alerts.filter((a) => a.lv === "violate").length, nW: alerts.filter((a) => a.lv === "warn").length };
   }
 
   // ─────────────────────────────────────────────────────────────
@@ -145,6 +188,7 @@ window.Pension = (() => {
   // 3. 화면 그리기
   // ─────────────────────────────────────────────────────────────
   function render(el) {
+    loadPx(false); // 오래됐으면 새로 받기 (받은 뒤 다시 그림)
     const P = evaluate();
     el.replaceChildren();
     if (!P.prods.length) {
@@ -160,7 +204,9 @@ window.Pension = (() => {
     // ① 핵심 숫자
     const worstRisk = P.risk.reduce((a, x) => (!a || x.pct > a.pct ? x : a), null);
     el.append(h("div", { class: "iv-cards" },
-      card("총 평가금액", won(cls.total), `${P.prods.length}개 상품${p.as_of ? ` · ${p.as_of} 기준` : ""}`),
+      card("총 평가금액", won(cls.total), P.liveCount
+        ? `실시간 추정 · ETF ${P.liveCount}개 시세 ${App.fmtTime(P.pxTime)}${P.prods.length > P.liveCount ? ` · 펀드 ${P.prods.length - P.liveCount}개는 ${p.as_of} 값` : ""}`
+        : `${P.prods.length}개 상품${p.as_of ? ` · ${p.as_of} 기준` : ""}`),
       card("총 손익", `${pl >= 0 ? "+" : ""}${won(pl)}`, `${pct(cls.plPct)} · 투자원금 ${won(cls.principal)}`, null, updown(pl)),
       card("위험자산 비중", P.risk.length ? P.risk.map((x) => `${x.account} ${fmtNum(x.pct, 1)}%`).join(" · ") : "—", `한도 ${p.risk_limit_pct}% (계좌별)`, worstRisk ? worstRisk.level : null),
       P.kpi ? card(`목표${P.kpi.age ? ` (${P.kpi.age}세)` : ""}`, `${fmtNum(P.kpi.pct, 1)}%`, `${won(cls.total)} / ${won(P.kpi.goal)}`)
@@ -180,13 +226,17 @@ window.Pension = (() => {
       tb.append(h("tr", { class: x.value > 0 ? "" : "iv-dim" },
         h("td", null, h("b", { text: x.name }), h("br"), h("small", { class: "muted", text: [x.account, x.broker].filter(Boolean).join(" · ") })),
         h("td", { text: x.asset_class || "기타" }),
-        h("td", { class: "num", text: x.value > 0 ? won(x.value) : "미보유" }),
+        h("td", { class: "num" }, h("span", { text: x.value > 0 ? won(x.value) : "미보유" }), h("br"),
+          x.live ? h("small", { class: updown(x.live.chg), text: `${p.as_of.slice(5).replace("-", "/")} 대비 ${pct(x.live.chg)}` })
+            : h("small", { class: "muted", text: x.symbol ? "시세 받는 중" : `${p.as_of ? p.as_of.slice(5).replace("-", "/") + " " : ""}기준 값` })),
         h("td", { class: "num", text: x.principal > 0 ? won(x.principal) : "—" }),
         h("td", { class: "num" }, h("b", { class: updown(r), text: pct(r) })),
         h("td", { class: "num", text: x.value > 0 ? fmtNum(w, 1) + "%" : "—" })));
     });
     el.append(h("div", { class: "iv-box" },
-      h("div", { class: "iv-box-head" }, h("h3", { text: "상품별 현황" }), h("button", { class: "tool-btn", type: "button", text: "✎ 금액 고치기", onclick: openSettings })),
+      h("div", { class: "iv-box-head" }, h("h3", { text: "상품별 현황" }),
+        h("small", { class: "muted", text: "ETF = 기준일 금액 × 시세 변화(그 뒤 매매는 미반영), 펀드 = 기준일 값" }),
+        h("button", { class: "tool-btn", type: "button", text: "✎ 금액 고치기", onclick: openSettings })),
       h("div", { class: "iv-scroll" }, h("table", { class: "iv-table" },
         h("thead", null, h("tr", null, ["상품", "자산군", "평가금액", "투자원금", "수익률", "비중"].map((t, i) => h("th", { class: i > 1 ? "num" : "", text: t })))), tb))));
 
@@ -269,6 +319,8 @@ window.Pension = (() => {
   // ─────────────────────────────────────────────────────────────
   // 4. 퇴직연금 설정 (입력 칸 + 한꺼번에 붙여넣기)
   // ─────────────────────────────────────────────────────────────
+  // 종목코드: 6자리(숫자·영문) 국내 코드는 뒤에 .KS 붙임
+  const symOf = (v) => { const t = String(v || "").trim().toUpperCase(); return t ? { symbol: /^[0-9A-Z]{6}$/.test(t) ? t + ".KS" : t } : {}; };
   const num = (v) => { const t = String(v ?? "").replace(/,/g, "").trim(); return t === "" || !isFinite(Number(t)) ? null : Number(t); };
   const comma = (v) => (v == null || v === "" ? "" : isFinite(Number(v)) ? fmtNum(Number(v), String(v).includes(".") ? 2 : 0) : String(v));
   function openSettings() {
@@ -303,6 +355,7 @@ window.Pension = (() => {
           field("증권사", x.broker, (v) => (x.broker = v)),
           field("상품명", x.name, (v) => (x.name = v), { wide: true }),
           select("자산군", x.asset_class || "기타", D.asset_classes, (v) => (x.asset_class = v)),
+          field("종목코드 (ETF 실시간, 선택)", x.symbol, (v) => (x.symbol = v), { ph: "예: 360750" }),
           field("평가금액 (원)", x.value, (v) => (x.value = v), { num: true }),
           field("투자원금 (원, 선택)", x.principal, (v) => (x.principal = v), { num: true }),
           field("수익률 (%, 원금 없을 때)", x.return_pct, (v) => (x.return_pct = v), { num: true })))));
@@ -351,7 +404,7 @@ window.Pension = (() => {
     }
     function commit() {
       const products = D.products.map((x) => ({ account: x.account || "DC", broker: String(x.broker || "").trim(), name: String(x.name || "").trim(), asset_class: x.asset_class || "기타",
-        value: num(x.value) || 0, principal: num(x.principal), return_pct: num(x.return_pct) }));
+        value: num(x.value) || 0, principal: num(x.principal), return_pct: num(x.return_pct), ...symOf(x.symbol) }));
       const bad = products.findIndex((x) => !x.name || x.value < 0);
       if (bad >= 0) { showMsg(`상품 ${bad + 1}: 상품명과 평가금액을 확인하세요.`, true); return; }
       const removed = products.filter((x) => !(x.value > 0)).length;
@@ -389,12 +442,14 @@ window.Pension = (() => {
       const pen = m[1] === "setup" ? src.pension : src;
       const stock = m[1] === "setup" ? src.stock : null;
       const mons = m[1] === "setup" && Array.isArray(src.months) ? src.months.filter((x) => /^\d{4}-\d{2}$/.test(x.month) && x.value > 0) : null; // 월말 기록
-      if (!pen && !stock && !(mons && mons.length)) throw new Error("넣을 내용이 없습니다");
+      const syms = m[1] === "setup" && src.symbols && typeof src.symbols === "object" ? src.symbols : null; // 상품명 → 종목코드
+      if (!pen && !stock && !(mons && mons.length) && !syms) throw new Error("넣을 내용이 없습니다");
       if (pen && (!Array.isArray(pen.products) || !pen.products.length)) throw new Error("퇴직연금 상품 목록이 없습니다");
       if (stock && (!Array.isArray(stock.holdings) || !stock.holdings.length)) throw new Error("주식 보유 종목이 없습니다");
       const lines = [];
       if (stock) lines.push(`· 주식 보유 종목 ${stock.holdings.length}개: ${stock.holdings.map((x) => x.name).join(", ")}`);
       if (pen) lines.push(`· 퇴직연금 상품 ${pen.products.length}개${pen.as_of ? ` (${pen.as_of} 기준)` : ""}`);
+      if (syms) lines.push(`· 퇴직연금 ETF 실시간 시세 코드 ${Object.keys(syms).length}개`);
       if (mons && mons.length) lines.push(`· 퇴직연금 월말 기록 ${mons.length}개월 (${mons[0].month} ~ ${mons[mons.length - 1].month})`);
       if (!window.confirm("아래 내용으로 다시 설정할까요?\n\n" + lines.join("\n") + "\n\n지금 저장된 같은 항목은 이 내용으로 바뀝니다.")) return;
       if (stock) {
@@ -406,6 +461,11 @@ window.Pension = (() => {
       if (pen) {
         const cur = read();
         save({ ...cur, as_of: pen.as_of || cur.as_of, products: pen.products, ...(pen.kpi ? { kpi: { ...cur.kpi, ...pen.kpi } } : {}) });
+      }
+      if (syms) {
+        const cur = read();
+        save({ ...cur, products: cur.products.map((x) => (syms[x.name] ? { ...x, symbol: syms[x.name] } : x)) });
+        Store.set(PX_KEY, null); // 시세 새로 받기
       }
       if (mons) mons.forEach((x) => setSt("pm:" + x.month, { value: x.value, return_pct: x.return_pct ?? null }));
       Store.set("invest.zone", stock ? "total" : "pension");
@@ -423,5 +483,5 @@ window.Pension = (() => {
     setTimeout(() => location.reload(), 600); // 주식 종목이 바뀌었을 수 있으니 시세부터 새로 받기
   });
 
-  return { evaluate, render, openSettings, donut, read };
+  return { evaluate, render, openSettings, donut, read, loadPx };
 })();
