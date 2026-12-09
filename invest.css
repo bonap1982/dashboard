@@ -315,3 +315,7 @@
   .iv-hmain { padding: 10px 6px; gap: 6px; }
   .iv-hdetail { padding: 4px 8px 14px 10px; }
 }
+
+/* 누를 곳이 없는 할 일 줄 (계좌 단계·테마 합산 비중) */
+.iv-todo-row.static { cursor: default; }
+.iv-todo-row.static:hover { background: none; }
