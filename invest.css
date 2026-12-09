@@ -359,6 +359,8 @@
 .re-fold { width: 100%; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; margin: 0; }
 /* 퇴직연금 상품 표의 계좌 구분 줄 */
 .iv-table tr.iv-grp td { background: var(--soft, rgba(30, 58, 138, 0.06)); padding-top: 8px; padding-bottom: 8px; }
+/* 퇴직연금: 지난달 월말 기록 없음 안내 줄 */
+.iv-month-miss { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 12px; margin-bottom: 10px; border-radius: 10px; background: rgba(234, 179, 8, 0.12); font-size: 0.92em; }
 .link-btn { background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; font: inherit; text-decoration: underline dotted; }
 .link-btn:hover { color: var(--accent, #1e3a8a); }
 .iv-zone-tag.realestate { background: #e8f5ee; color: #1f7a4d; }

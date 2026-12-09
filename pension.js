@@ -128,9 +128,9 @@ window.Pension = (() => {
       // 보유수량이 있으면 앱과 같이 '수량 × 현재가'로 계산
       if (q && x.qty > 0 && q.last > 0) {
         const v = x.qty * q.last;
-        return { ...x, day: x.as_of || p.as_of, base_value: x.value, value: v, live: { chg: q.pm > 0 ? (q.last / q.pm - 1) * 100 : null, pmDay: q.pmDay, time: q.time, qty: true } };
+        return { ...x, day: x.as_of || p.as_of, base_value: x.value, value: v, live: { chg: q.pm > 0 ? (q.last / q.pm - 1) * 100 : null, pm: q.pm, base: q.base, pmDay: q.pmDay, time: q.time, qty: true } };
       }
-      if (q && q.base > 0 && q.last > 0) return { ...x, day: x.as_of || p.as_of, base_value: x.value, value: (x.value * q.last) / q.base, live: { chg: q.pm > 0 ? (q.last / q.pm - 1) * 100 : null, pmDay: q.pmDay, time: q.time } };
+      if (q && q.base > 0 && q.last > 0) return { ...x, day: x.as_of || p.as_of, base_value: x.value, value: (x.value * q.last) / q.base, live: { chg: q.pm > 0 ? (q.last / q.pm - 1) * 100 : null, pm: q.pm, base: q.base, pmDay: q.pmDay, time: q.time } };
       return { ...x, day: x.as_of || p.as_of, base_value: x.value, live: null };
     });
     const liveCount = prods.filter((x) => x.live).length;
@@ -156,9 +156,22 @@ window.Pension = (() => {
     reb.filter((x) => x.level !== "ok").forEach((x) => alerts.push({ lv: x.level, title: x.cls, tag: x.level === "violate" ? "리밸런싱 필요" : "리밸런싱 검토",
       action: `현재 ${fmtNum(x.weight, 1)}% / 목표 ${fmtNum(x.target, 1)}% → 약 ${won(Math.abs(x.amount))} ${x.amount > 0 ? "매수" : "매도"}` }));
     reviews.filter((x) => x.s.overdue).forEach((x) => alerts.push({ lv: "warn", title: "정기 점검", tag: x.s.label, action: x.c.title }));
+    // 지난달 월말 기록: 없으면 알림. 값 = ETF는 보유수량(또는 기준금액) × 지난달 마지막 거래일 종가, 펀드는 저장된 기준 값
+    const prevMonth = (() => { const d0 = new Date(); d0.setDate(1); d0.setMonth(d0.getMonth() - 1); return keyOf(d0).slice(0, 7); })();
+    let meVal = 0, meLive = 0, meDay = "";
+    prods.forEach((x) => {
+      const L0 = x.live;
+      if (L0 && L0.pm > 0 && L0.pmDay && L0.pmDay.slice(0, 7) === prevMonth) {
+        meVal += L0.qty ? x.qty * L0.pm : L0.base > 0 ? (x.base_value * L0.pm) / L0.base : x.value;
+        meLive++; if (L0.pmDay > meDay) meDay = L0.pmDay;
+      } else meVal += x.value > 0 ? x.value : 0;
+    });
+    const monthEnd = { month: prevMonth, value: Math.round(meVal), ret: cls.principal > 0 ? (meVal / cls.principal - 1) * 100 : null, liveN: meLive, day: meDay,
+      missing: prods.length > 0 && !stateList().some((x) => x.id === "pm:" + prevMonth) };
+    if (monthEnd.missing) alerts.push({ lv: "warn", title: "월말 기록", tag: `${prevMonth} 기록 없음`, action: `아래 '월별 기록'에서 [${+prevMonth.slice(5)}월말 값으로 기록]을 누르세요 (약 ${won(monthEnd.value)})` });
     const rank = { violate: 2, warn: 1, ok: 0 };
     alerts.sort((a, b) => rank[b.lv] - rank[a.lv]);
-    return { p, prods, liveCount, pxTime, cls, reb, risk, reviews, kpi, alerts, nV: alerts.filter((a) => a.lv === "violate").length, nW: alerts.filter((a) => a.lv === "warn").length };
+    return { p, prods, liveCount, pxTime, cls, reb, risk, reviews, kpi, alerts, monthEnd, nV: alerts.filter((a) => a.lv === "violate").length, nW: alerts.filter((a) => a.lv === "warn").length };
   }
 
   // ─────────────────────────────────────────────────────────────
@@ -388,6 +401,18 @@ window.Pension = (() => {
       setSt("pm:" + m.value, { value: val, return_pct: ret });
       App.toast(`${m.value} 기록 저장`); App.emit && App.emit("pension-updated");
     };
+    const ME = P.monthEnd;
+    if (ME.missing) {
+      const mm = +ME.month.slice(5);
+      const save1 = () => {
+        if (!App.ask(`${ME.month} 월말 기록을 남길까요?\n\n평가금액 ${won(ME.value)}${ME.ret != null ? ` · 수익률 ${pct(ME.ret)}` : ""}\n(ETF ${ME.liveN}개는 ${ME.day || "지난달 마지막 거래일"} 종가, 나머지는 저장된 기준 값)`)) return;
+        setSt("pm:" + ME.month, { value: ME.value, return_pct: ME.ret != null ? Math.round(ME.ret * 100) / 100 : null });
+        App.toast(`${ME.month} 기록 저장`); App.emit && App.emit("pension-updated");
+      };
+      box.append(h("div", { class: "iv-month-miss" },
+        h("span", null, h("b", { text: `${ME.month} 월말 기록이 없습니다.` }), ` 약 ${won(ME.value)}${ME.ret != null ? ` · ${pct(ME.ret)}` : ""} (ETF는 ${ME.day ? ME.day.slice(5).replace("-", "/") : "지난달 말"} 종가 기준)`),
+        h("button", { class: "btn primary", type: "button", text: `${mm}월말 값으로 기록`, onclick: save1 })));
+    }
     box.append(h("form", { class: "iv-month-form", onsubmit: (e) => { e.preventDefault(); add(); } }, m, v, r, h("button", { class: "btn", type: "submit", text: "기록" })));
     if (!rows.length) { box.append(h("p", { class: "muted small", text: "아직 기록이 없습니다. 위 칸에 이번 달 값(현재 합계로 채워져 있음)을 확인하고 '기록'을 누르세요." })); return box; }
     if (rows.length >= 2) box.append(monthChart(rows));
