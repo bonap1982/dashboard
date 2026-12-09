@@ -51,24 +51,32 @@ window.RealEstate = (() => {
       const inv = x.purpose === "투자", hasNext = inv && x.lease_end && (x.next_deposit != null || x.next_rent != null);
       const switched = hasNext && day >= x.lease_end;
       const leftDays = hasNext && !switched ? Math.round((new Date(x.lease_end) - new Date(day)) / 864e5) : null;
-      const price = n0(x.price), buy = n0(x.buy_price) + n0(x.costs), loan = n0(x.loan);
+      const tenant = x.purpose === "거주" && !!x.tenant; // 월세로 거주(세입자): 시세·매입가 없음, 내 보증금이 자산
+      const price = tenant ? 0 : n0(x.price), buy = tenant ? 0 : n0(x.buy_price) + n0(x.costs), loan = n0(x.loan);
       const dep = inv ? n0(switched && x.next_deposit != null ? x.next_deposit : x.deposit) : 0;
       const rent = inv ? n0(switched && x.next_rent != null ? x.next_rent : x.rent) : 0;
-      const equity = price - loan - dep, pl = price && buy ? price - buy : null, cash = buy - loan - dep;
+      const myDep = tenant ? n0(x.my_deposit) : 0, myRent = tenant ? n0(x.my_rent) : 0; // 내가 맡긴 보증금·내가 내는 월세
+      const equity = tenant ? myDep - loan : price - loan - dep, pl = price && buy ? price - buy : null, cash = buy - loan - dep;
+      const tLeft = tenant && x.lease_end ? Math.round((new Date(x.lease_end) - new Date(day)) / 864e5) : null;
       const interest = loan * n0(x.loan_rate) / 100 / 12; // 월 이자
       const ageDays = x.price_date ? Math.floor((new Date(day) - new Date(x.price_date)) / 864e5) : null;
-      return { ...x, hasNext, switched, leftDays, price, buy, loan, dep, rent, equity, pl, plPct: pl != null ? (pl / buy) * 100 : null, cash,
+      return { ...x, tenant, myDep, myRent, tLeft, hasNext, switched, leftDays, price, buy, loan, dep, rent, equity, pl, plPct: pl != null ? (pl / buy) * 100 : null, cash,
         roe: pl != null && cash > 0 ? (pl / cash) * 100 : null, // 내 돈 대비 수익률
         ltv: price ? (loan / price) * 100 : null, jeonse: price && dep ? (dep / price) * 100 : null,
         interest, netMonthly: rent - interest, yieldPct: cash > 0 && rent ? ((rent - interest) * 12 / cash) * 100 : null, ageDays };
     });
     const sum = (list, k) => list.reduce((a, x) => a + (x[k] || 0), 0);
-    const group = (p) => { const l = items.filter((x) => x.purpose === p); return { list: l, price: sum(l, "price"), equity: sum(l, "equity"), buy: sum(l, "buy"), loan: sum(l, "loan"), dep: sum(l, "dep"), pl: sum(l, "pl") }; };
+    const group = (p) => { const l = items.filter((x) => x.purpose === p); return { list: l, price: sum(l, "price"), equity: sum(l, "equity"), buy: sum(l, "buy"), loan: sum(l, "loan"), dep: sum(l, "dep"), pl: sum(l, "pl"), myDep: sum(l, "myDep"), myRent: sum(l, "myRent") }; };
     const inv = group("투자"), live = group("거주");
-    const total = { price: inv.price + live.price, equity: inv.equity + live.equity, buy: inv.buy + live.buy, loan: inv.loan + live.loan, dep: inv.dep + live.dep, pl: inv.pl + live.pl };
+    const total = { price: inv.price + live.price, equity: inv.equity + live.equity, buy: inv.buy + live.buy, loan: inv.loan + live.loan, dep: inv.dep + live.dep, pl: inv.pl + live.pl, myDep: live.myDep };
     // 오늘 할 일 (판정)
     const alerts = [];
     items.forEach((x) => {
+      if (x.tenant) {
+        if (x.tLeft != null && x.tLeft >= 0 && x.tLeft <= 90)
+          alerts.push({ lv: "warn", tag: `거주 계약 만료 D-${x.tLeft}`, title: x.name, action: `${x.lease_end} 만료 · 재계약 또는 이사, 보증금 ${eok(x.myDep)} 돌려받기 확인` });
+        return;
+      }
       if (!x.price || x.ageDays == null || x.ageDays > d.stale_days)
         alerts.push({ lv: "warn", tag: "시세 업데이트", title: x.name, action: x.price_date ? `시세 기준일 ${x.price_date} (${x.ageDays}일 지남) · KB시세·네이버 부동산 확인 후 고치기` : "시세·기준일 입력 필요" });
       if (x.ltv != null && x.ltv >= d.ltv_warn_pct)
@@ -103,10 +111,10 @@ window.RealEstate = (() => {
     }
     const T = R.total;
     el.append(h("div", { class: "iv-cards" },
-      card("부동산 순자산", eok(T.equity), `시세 ${eok(T.price)} − 대출 ${eok(T.loan)}${T.dep ? ` − 보증금 ${eok(T.dep)}` : ""}`),
+      card("부동산 순자산", eok(T.equity), `시세 ${eok(T.price)} − 대출 ${eok(T.loan)}${T.dep ? ` − 보증금 ${eok(T.dep)}` : ""}${T.myDep ? ` + 내 보증금 ${eok(T.myDep)}` : ""}`),
       card("평가손익", `${T.pl >= 0 ? "+" : ""}${eok(T.pl)}`, `${pct(T.buy ? (T.pl / T.buy) * 100 : null)} · 매입가(부대비용 포함) ${eok(T.buy)}`, updown(T.pl)),
       card("투자 목적", eok(R.inv.equity), `${R.inv.list.length}채 · 시세 ${eok(R.inv.price)}`),
-      card("거주 목적", eok(R.live.equity), `${R.live.list.length}채 · 시세 ${eok(R.live.price)}`)));
+      card("거주 목적", eok(R.live.equity), `${R.live.list.length}채${R.live.price ? ` · 시세 ${eok(R.live.price)}` : ""}${R.live.myRent ? ` · 월세 ${won(R.live.myRent)} 지출` : ""}`)));
     const todo = Pension.todoBox("realestate", "오늘 할 일 · 부동산", R.nV, R.nW);
     todo.append(todoList(R.alerts));
     el.append(todo);
@@ -123,8 +131,15 @@ window.RealEstate = (() => {
   // 투자 목적 / 거주 목적 표
   function table(title, g, isInv) {
     const heads = isInv ? ["단지", "시세", "매입가", "평가손익", "대출", "보증금", "순자산", "월세 − 이자", "시세 확인"]
-      : ["단지", "시세", "매입가", "평가손익", "대출", "순자산", "LTV", "시세 확인"];
+      : ["단지", "시세", "매입가", "평가손익", "대출", "순자산", g.list.some((x) => x.tenant) ? "LTV · 월세" : "LTV", "시세 확인"];
     const body = g.list.map((x) => {
+      if (x.tenant) return h("tr", null, // 월세로 거주(세입자) 줄
+        h("td", null, h("b", { text: x.name }), x.area ? h("small", { class: "muted", text: ` ${fmtNum(x.area, x.area % 1 ? 2 : 0)}㎡` }) : null, h("br"), h("small", { class: "muted", text: "월세 거주(세입자)" })),
+        h("td", { class: "num muted", text: "—" }), h("td", { class: "num muted", text: "—" }), h("td", { class: "num muted", text: "—" }),
+        h("td", { class: "num", text: x.loan ? eok(x.loan) : "—" }),
+        h("td", { class: "num" }, h("b", { text: eok(x.equity) }), h("br"), h("small", { class: "muted", text: `내 보증금 ${eok(x.myDep)}` })),
+        h("td", { class: "num" }, h("span", { text: x.myRent ? `월 ${won(x.myRent)}` : "—" }), h("br"), h("small", { class: "muted", text: x.lease_end ? `${x.lease_end.slice(2).replace(/-/g, ".")} 만료` : "주거비" })),
+        h("td", null, h("a", { class: "tool-btn", href: linkOf(x), target: "_blank", rel: "noopener", title: `${x.name} 시세 확인`, text: "🔗" })));
       const cells = [
         h("td", null, h("b", { text: x.name }), x.area ? h("small", { class: "muted", text: ` ${fmtNum(x.area, x.area % 1 ? 2 : 0)}㎡` }) : null),
         h("td", { class: "num", text: eok(x.price) }), // 시세 (기준일은 표에 표시하지 않음, 오래되면 알림)
@@ -193,23 +208,33 @@ window.RealEstate = (() => {
       s.onchange = () => { set(s.value); draw(); };
       return h("label", { class: "iv-f" }, h("small", { text: label }), s);
     };
+    // 거주 형태: 자가 / 월세로 거주(세입자)
+    const tenure = (x) => {
+      const s = h("select", { "aria-label": "거주 형태" }, [["", "자가 (내 소유)"], ["1", "월세로 거주 (세입자)"]].map(([v, t]) => h("option", { value: v, text: t, selected: (x.tenant ? "1" : "") === v })));
+      s.onchange = () => { x.tenant = s.value === "1"; draw(); };
+      return h("label", { class: "iv-f" }, h("small", { text: "거주 형태" }), s);
+    };
     function draw() {
       body.replaceChildren();
       body.append(h("p", { class: "small muted", text: "금액은 원 단위로 넣습니다(예: 850,000,000). 시세는 KB시세 일반가나 네이버 부동산 실거래가를 보고 넣고, 시세 기준일도 함께 고쳐 주세요." }));
       D.items.forEach((x, i) => {
-        const inv = x.purpose === "투자";
+        const inv = x.purpose === "투자", ten = x.purpose === "거주" && !!x.tenant;
         body.append(h("section", { class: "iv-fsec" },
           h("h4", { text: `${i + 1}. ${x.name || "새 아파트"}` }),
           h("div", { class: "iv-frow" },
             field("단지명 (동·평형 등)", x.name, (v) => (x.name = v), { wide: true }),
             select("구분", x.purpose, (v) => (x.purpose = v)),
+            x.purpose === "거주" ? tenure(x) : null,
             field("전용면적 (㎡, 선택)", x.area, (v) => (x.area = v), { num: true }),
-            field("현재 시세 (원)", x.price, (v) => (x.price = v), { num: true }),
-            field("시세 기준일", x.price_date, (v) => (x.price_date = v), { type: "date" }),
-            field("매입가 (원)", x.buy_price, (v) => (x.buy_price = v), { num: true }),
-            field("매입일", x.buy_date, (v) => (x.buy_date = v), { type: "date" }),
-            field("부대비용 (취득세·중개·인테리어, 선택)", x.costs, (v) => (x.costs = v), { num: true }),
-            field("대출 잔액 (원)", x.loan, (v) => (x.loan = v), { num: true }),
+            ten ? field("내가 맡긴 보증금 (원)", x.my_deposit, (v) => (x.my_deposit = v), { num: true }) : null,
+            ten ? field("내가 내는 월세 (원)", x.my_rent, (v) => (x.my_rent = v), { num: true }) : null,
+            ten ? field("거주 계약 만료일 (선택)", x.lease_end, (v) => (x.lease_end = v), { type: "date" }) : null,
+            ten ? null : field("현재 시세 (원)", x.price, (v) => (x.price = v), { num: true }),
+            ten ? null : field("시세 기준일", x.price_date, (v) => (x.price_date = v), { type: "date" }),
+            ten ? null : field("매입가 (원)", x.buy_price, (v) => (x.buy_price = v), { num: true }),
+            ten ? null : field("매입일", x.buy_date, (v) => (x.buy_date = v), { type: "date" }),
+            ten ? null : field("부대비용 (취득세·중개·인테리어, 선택)", x.costs, (v) => (x.costs = v), { num: true }),
+            field(ten ? "보증금 대출 잔액 (원, 선택)" : "대출 잔액 (원)", x.loan, (v) => (x.loan = v), { num: true }),
             field("대출 금리 (%, 선택)", x.loan_rate, (v) => (x.loan_rate = v), { num: true }),
             inv ? field("세입자 보증금 (원)", x.deposit, (v) => (x.deposit = v), { num: true }) : null,
             inv ? field("월세 (원, 선택)", x.rent, (v) => (x.rent = v), { num: true }) : null,
@@ -233,10 +258,11 @@ window.RealEstate = (() => {
       const items = D.items.map((x) => ({ name: String(x.name || "").trim(), purpose: PURPOSES.includes(x.purpose) ? x.purpose : "거주",
         area: num(x.area), price: num(x.price), price_date: x.price_date || "", buy_price: num(x.buy_price), buy_date: x.buy_date || "", costs: num(x.costs),
         loan: num(x.loan), loan_rate: num(x.loan_rate), deposit: x.purpose === "투자" ? num(x.deposit) : null, rent: x.purpose === "투자" ? num(x.rent) : null,
-        lease_end: x.purpose === "투자" ? x.lease_end || "" : "", next_deposit: x.purpose === "투자" ? num(x.next_deposit) : null, next_rent: x.purpose === "투자" ? num(x.next_rent) : null,
+        tenant: x.purpose === "거주" && !!x.tenant, my_deposit: x.purpose === "거주" && x.tenant ? num(x.my_deposit) : null, my_rent: x.purpose === "거주" && x.tenant ? num(x.my_rent) : null,
+        lease_end: x.purpose === "투자" || x.tenant ? x.lease_end || "" : "", next_deposit: x.purpose === "투자" ? num(x.next_deposit) : null, next_rent: x.purpose === "투자" ? num(x.next_rent) : null,
         link: String(x.link || "").trim() }));
-      const bad = items.find((x) => !x.name || !(x.price > 0));
-      if (bad) { msg.className = "small lv-text-violate"; msg.textContent = `${bad.name || "이름 없는 아파트"}: 단지명과 현재 시세를 넣어 주세요.`; return; }
+      const bad = items.find((x) => !x.name || !(x.tenant ? x.my_deposit > 0 || x.my_rent > 0 : x.price > 0));
+      if (bad) { msg.className = "small lv-text-violate"; msg.textContent = `${bad.name || "이름 없는 아파트"}: 단지명과 ${bad.tenant ? "보증금 또는 월세" : "현재 시세"}를 넣어 주세요.`; return; }
       save({ ...D, items, stale_days: num(D.stale_days) || 90, ltv_warn_pct: num(D.ltv_warn_pct) || 70, jeonse_warn_pct: num(D.jeonse_warn_pct) || 80 });
       // 이번 달 값을 월별 기록으로 남김 (같은 달이면 최신 값으로 바뀜)
       const T = evaluate().total;
@@ -269,7 +295,7 @@ window.RealEstate = (() => {
       // 일부 칸만 고치는 링크(merge)인데 이 기기에 그 아파트가 없으면 넣지 않음 (빈 아파트가 생겨 0원으로 덮이는 것 방지)
       const missing = add.filter((x) => x.merge && !cur.items.some((y) => y.name === x.name));
       if (missing.length) throw new Error(`이 기기에 아직 '${missing.map((x) => x.name).join(", ")}'이(가) 없습니다. 동기화가 끝난 뒤(잠시 후) 다시 열어 주세요`);
-      const noPrice = add.filter((x) => !x.merge && !(Number(x.price) > 0));
+      const noPrice = add.filter((x) => !x.merge && !(x.tenant ? Number(x.my_deposit) > 0 || Number(x.my_rent) > 0 : Number(x.price) > 0));
       if (noPrice.length) throw new Error(`시세가 없는 아파트는 넣을 수 없습니다: ${noPrice.map((x) => x.name).join(", ")}`);
       const lines = add.map((x) => `· [${x.purpose} 목적] ${x.name}${cur.items.some((y) => y.name === x.name) ? " (고침)" : " (추가)"}`);
       if (!window.confirm("부동산 탭에 아래 내용을 넣을까요?\n\n" + lines.join("\n"))) return false;
