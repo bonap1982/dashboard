@@ -169,6 +169,11 @@ window.Pension = (() => {
     const monthEnd = { month: prevMonth, value: Math.round(meVal), ret: cls.principal > 0 ? (meVal / cls.principal - 1) * 100 : null, liveN: meLive, day: meDay,
       missing: prods.length > 0 && !stateList().some((x) => x.id === "pm:" + prevMonth) };
     if (monthEnd.missing) alerts.push({ lv: "warn", title: "월말 기록", tag: `${prevMonth} 기록 없음`, action: `아래 '월별 기록'에서 [${+prevMonth.slice(5)}월말 값으로 기록]을 누르세요 (약 ${won(monthEnd.value)})` });
+    // 펀드 값 갱신: 실시간 시세가 없는 상품의 기준일이 지난달 말일보다 이전이면 알림 (현금성 제외)
+    const pmEnd = (() => { const d0 = new Date(); d0.setDate(0); return keyOf(d0); })(); // 지난달 말일
+    const stale = prods.filter((x) => !x.live && x.value > 0 && x.asset_class !== "현금성·원리금보장" && (x.day || "") < pmEnd);
+    if (stale.length) alerts.push({ lv: "warn", title: "펀드 값 갱신", tag: `${+pmEnd.slice(5, 7)}월말 값 없음`,
+      action: `${stale.length}개 (${[...new Set(stale.map((x) => acctKey(x)))].join(", ")}) 값을 ${pmEnd.slice(5).replace("-", "/")} 이후 기준으로 고치세요 · ⚙ 퇴직연금 설정`, stale: stale.map((x) => x.name) });
     const rank = { violate: 2, warn: 1, ok: 0 };
     alerts.sort((a, b) => rank[b.lv] - rank[a.lv]);
     return { p, prods, liveCount, pxTime, cls, reb, risk, reviews, kpi, alerts, monthEnd, nV: alerts.filter((a) => a.lv === "violate").length, nW: alerts.filter((a) => a.lv === "warn").length };
