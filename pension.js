@@ -355,7 +355,7 @@ window.Pension = (() => {
           field("증권사", x.broker, (v) => (x.broker = v)),
           field("상품명", x.name, (v) => (x.name = v), { wide: true }),
           select("자산군", x.asset_class || "기타", D.asset_classes, (v) => (x.asset_class = v)),
-          field("종목코드 (ETF 실시간, 선택)", x.symbol, (v) => (x.symbol = v), { ph: "예: 360750" }),
+          field("종목코드 (ETF 실시간, 선택)", x.symbol, (v) => (x.symbol = v), { ph: "6자리 종목코드" }),
           field("평가금액 (원)", x.value, (v) => (x.value = v), { num: true }),
           field("투자원금 (원, 선택)", x.principal, (v) => (x.principal = v), { num: true }),
           field("수익률 (%, 원금 없을 때)", x.return_pct, (v) => (x.return_pct = v), { num: true })))));
