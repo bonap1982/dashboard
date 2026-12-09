@@ -266,19 +266,26 @@ window.RealEstate = (() => {
         h("thead", null, h("tr", null, heads.map((t, i) => h("th", { class: i && i < heads.length - 1 ? "num" : "", text: t })))),
         h("tbody", null, body), g.list.length > 1 ? h("tfoot", null, h("tr", null, foot)) : null)));
   }
-  // 거주 이력 (지난 거주지, 최근 순)
+  // 거주 이력 (지난 거주지, 최근 순) — 처음엔 접혀 있고 제목 줄을 누르면 펼침
+  let histOpen = false;
   function histBox(list) {
     const dt = (v) => (v ? v.replace(/-/g, ".") : "?");
     const rows = list.slice().sort((a, b) => ((a.lease_end || "") < (b.lease_end || "") ? 1 : -1)).map((x) => h("tr", null, ...nameCell(x),
       cell(tenureTxt(x)), cell(x.tenant ? eok(n0(x.my_deposit)) : n0(x.buy_price) ? eok(n0(x.buy_price)) : null, x.tenant ? "보증금" : "매입가"),
       cell(n0(x.my_rent) ? `월 ${fmtNum(x.my_rent / 1e4, 0)}만` : null),
       h("td", { class: "num" }, h("span", { text: `${dt(x.lease_start)} ~ ${dt(x.lease_end)}` }), x.lease_start && x.lease_end ? [h("br"), sm(`${Math.round((new Date(x.lease_end) - new Date(x.lease_start)) / 864e5 / 30.44)}개월`)] : null)));
-    return h("div", { class: "iv-box" },
-      h("div", { class: "iv-box-head" }, h("h3", { text: `거주 이력 (${list.length}곳)` }), h("small", { class: "muted", text: "지난 거주지 기록 · 순자산·합계에는 들어가지 않음" })),
-      h("div", { class: "iv-scroll" }, h("table", { class: "iv-table re-table" },
+    const box = h("div", { class: "iv-box" });
+    const head = h("button", { class: "iv-box-head re-fold", type: "button", "aria-expanded": String(histOpen),
+      onclick: () => { histOpen = !histOpen; box.replaceWith(histBox(list)); } },
+      h("h3", { text: `거주 이력 (${list.length}곳)` }), h("small", { class: "muted", text: histOpen ? "접기 ▴" : `${list.length}곳 보기 ▾` }));
+    box.append(head);
+    if (!histOpen) return box;
+    box.append(h("p", { class: "small muted", text: "지난 거주지 기록 · 순자산·합계에는 들어가지 않음" }));
+    box.append(h("div", { class: "iv-scroll" }, h("table", { class: "iv-table re-table" },
         h("colgroup", null, [22, 7, 6, 9, 17, 9, 30].map((w) => h("col", { style: `width:${w}%` }))),
         h("thead", null, h("tr", null, ["단지", "전용면적", "평형", "형태", "보증금·매입가", "월세", "거주 기간"].map((t, i) => h("th", { class: i ? "num" : "", text: t })))),
         h("tbody", null, rows))));
+    return box;
   }
   // 세후 순이익 계산 단계 (계산 보기 창)
   function showCalc(x) {
