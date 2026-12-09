@@ -530,7 +530,9 @@ window.Pension = (() => {
       const syms = m[1] === "setup" && src.symbols && typeof src.symbols === "object" ? src.symbols : null; // 상품명 → 종목코드
       const upd = m[1] === "setup" && Array.isArray(src.update) ? src.update.filter((x) => x && x.name && x.value > 0) : null; // 상품 금액 갱신
       const paidIn = m[1] === "setup" && src.paid && typeof src.paid === "object" ? src.paid : null; // 계좌별 납입원금
-      if (!pen && !stock && !(mons && mons.length) && !syms && !(upd && upd.length) && !paidIn) throw new Error("넣을 내용이 없습니다");
+      // 상품 추가 (같은 이름이 있으면 고침): 현금 등 새 상품
+      const addP = m[1] === "setup" && Array.isArray(src.add) ? src.add.filter((x) => x && x.name && x.account && CLASSES.includes(x.asset_class) && x.value >= 0) : null;
+      if (!pen && !stock && !(mons && mons.length) && !syms && !(upd && upd.length) && !paidIn && !(addP && addP.length)) throw new Error("넣을 내용이 없습니다");
       if (pen && (!Array.isArray(pen.products) || !pen.products.length)) throw new Error("퇴직연금 상품 목록이 없습니다");
       if (stock && (!Array.isArray(stock.holdings) || !stock.holdings.length)) throw new Error("주식 보유 종목이 없습니다");
       const lines = [];
@@ -542,6 +544,7 @@ window.Pension = (() => {
         if (miss.length) throw new Error("저장된 상품 중에 없는 이름: " + miss.map((x) => x.name).join(", "));
         lines.push(`· 퇴직연금 상품 금액 갱신 ${upd.length}개: ${upd.map((x) => x.name).join(", ")}`);
       }
+      if (addP && addP.length) lines.push(`· 퇴직연금 상품 추가 ${addP.length}개: ${addP.map((x) => `${x.account} · ${x.broker || ""} ${x.name} ${won(x.value)}`).join(", ")}`);
       if (paidIn) lines.push(`· 계좌별 납입원금: ${Object.entries(paidIn).map(([k, v]) => `${k} ${won(v)}`).join(", ")}`);
       if (syms) lines.push(`· 퇴직연금 ETF 실시간 시세 코드 ${Object.keys(syms).length}개`);
       if (mons && mons.length) lines.push(`· 퇴직연금 월말 기록 ${mons.length}개월 (${mons[0].month} ~ ${mons[mons.length - 1].month})`);
@@ -566,6 +569,10 @@ window.Pension = (() => {
         save({ ...cur, products: cur.products.map((x) => (by[x.name] ? { ...x, value: by[x.name].value, principal: by[x.name].principal ?? x.principal,
           ...(by[x.name].qty > 0 ? { qty: by[x.name].qty } : {}),
           ...(by[x.name].as_of ? { as_of: by[x.name].as_of } : {}) } : x)) });
+      }
+      if (addP && addP.length) {
+        const cur = read(), names = new Set(addP.map((x) => x.name));
+        save({ ...cur, products: cur.products.filter((x) => !names.has(x.name)).concat(addP.map((x) => ({ principal: x.value, ...x }))) });
       }
       if (paidIn) { const cur = read(); save({ ...cur, paid: { ...(cur.paid || {}), ...paidIn } }); }
       if (mons) mons.forEach((x) => setSt("pm:" + x.month, { value: x.value, return_pct: x.return_pct ?? null }));
